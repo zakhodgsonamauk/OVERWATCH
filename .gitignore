@@ -4,3 +4,7 @@ __pycache__/
 *.pyc
 local-runtime.json
 *.log
+
+# fetched PocketTTS helper folder (model, voices, exe): never committed
+pockettts/
+.pockettts-staging-*/
