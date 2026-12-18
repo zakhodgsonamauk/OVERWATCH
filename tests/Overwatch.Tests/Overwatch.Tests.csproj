@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Pure-logic tests for the public plug-in point. Unity-bound code stays out; Snapshot.cs is linked as plain data and
+       only needs UnityEngine.CoreModule for Vector3. Pass /p:ManagedDir=<folder with the game's Managed dlls>. -->
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <IsPackable>false</IsPackable>
+    <NoWarn>$(NoWarn);CS0649;CS0169;CS0414</NoWarn>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <ManagedDir Condition="'$(ManagedDir)' == ''">C:/Program Files (x86)/Steam/steamapps/common/Nuclear Option/NuclearOption_Data/Managed/</ManagedDir>
+    <ManagedDir>$([MSBuild]::EnsureTrailingSlash('$(ManagedDir)'))</ManagedDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Reference Include="netstandard"><HintPath>$(ManagedDir)netstandard.dll</HintPath></Reference>
+    <Reference Include="UnityEngine.CoreModule"><HintPath>$(ManagedDir)UnityEngine.CoreModule.dll</HintPath></Reference>
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../src/Api/ApiCore.cs" Link="src/ApiCore.cs" />
+    <Compile Include="../../src/Api/OverwatchApi.cs" Link="src/OverwatchApi.cs" />
+    <Compile Include="../../src/Comms/AreaMissionBoard.cs" Link="src/AreaMissionBoard.cs" />
+    <Compile Include="../../src/Comms/MissionTaskCoordinator.cs" Link="src/MissionTaskCoordinator.cs" />
+    <Compile Include="../../src/Comms/MapTaskBoardModel.cs" Link="src/MapTaskBoardModel.cs" />
+    <Compile Include="../../src/Comms/RadioLocation.cs" Link="src/RadioLocation.cs" />
+    <Compile Include="../../src/Comms/RadioText.cs" Link="src/RadioText.cs" />
+    <Compile Include="../../src/Speech/NumberSpeech.cs" Link="src/NumberSpeech.cs" />
+    <Compile Include="../../src/Game/Snapshot.cs" Link="src/Snapshot.cs" />
+  </ItemGroup>
+</Project>

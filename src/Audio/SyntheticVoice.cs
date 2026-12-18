@@ -40,7 +40,7 @@ namespace Overwatch.Audio
             {
                 if (!_probed) { _probed = true; _installed = Probe(); }
                 if (_installed == null || _installed.Count == 0) return null;
-                var wanted = ParseList(_config.SynthesisVoices.Value);
+                var wanted = ApiMap.ParseList(_config.SynthesisVoices.Value);
                 if (wanted.Count == 0) return _installed;
                 var chosen = new List<string>();
                 foreach (string voice in _installed)
@@ -50,13 +50,6 @@ namespace Overwatch.Audio
             }
         }
 
-        internal static List<string> ParseList(string csv)
-        {
-            var list = new List<string>();
-            foreach (string part in (csv ?? "").Split(','))
-            { string t = part.Trim(); if (t.Length > 0) list.Add(t); }
-            return list;
-        }
 
         private static List<string> Probe()
         {

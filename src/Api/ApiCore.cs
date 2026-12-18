@@ -53,7 +53,7 @@ namespace Overwatch.Api
         internal static uint Fnv1a32(string s)
         {
             uint h = 2166136261u;
-            foreach (char c in s ?? "") { h ^= (byte)(c & 0xFF); h *= 16777619u; h ^= (byte)(c >> 8); h *= 16777619u; }
+            foreach (byte b in System.Text.Encoding.UTF8.GetBytes(s ?? "")) { h ^= b; h *= 16777619u; }
             return h;
         }
         /// <summary>Stable voice for a callsign: voices[Fnv1a32(CALLSIGN) % count]; null when no voices.</summary>
@@ -61,6 +61,13 @@ namespace Overwatch.Api
         {
             if (voices == null || voices.Count == 0) return null;
             return voices[(int)(Fnv1a32((callsign ?? "").ToUpperInvariant()) % (uint)voices.Count)];
+        }
+        internal static List<string> ParseList(string csv)
+        {
+            var list = new List<string>();
+            foreach (string part in (csv ?? "").Split(','))
+            { string t = part.Trim(); if (t.Length > 0) list.Add(t); }
+            return list;
         }
         internal static bool ValidMission(float radius, GPos centre)
         {
