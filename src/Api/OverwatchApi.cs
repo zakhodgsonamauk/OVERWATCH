@@ -112,6 +112,29 @@ namespace Overwatch.Api
         { add { ApiHub.AvailabilityChanged += value; } remove { ApiHub.AvailabilityChanged -= value; } }
 
         /// <summary>
+        /// Main thread only. What the local player's side has DETECTED (nearest first, at most <paramref name="maxContacts"/>)
+        /// and the player's own state. It reads the same snapshot OVERWATCH builds its own picture and bogey-dope answers
+        /// from, so undetected units never appear. Returns null before a mission or while the player has no aircraft;
+        /// never throws (on an error it logs once and returns null).
+        /// </summary>
+        public static OverwatchPicture GetPicture(int maxContacts) { return ApiHub.GetPicture(maxContacts); }
+
+        /// <summary>
+        /// Main thread only. Runs OVERWATCH's own handling of a transcript (station parsing, intent, dispatch, replies) as if
+        /// no plug-in had claimed it: <see cref="TranscriptHeard"/> is NOT raised for it, <see cref="TranscriptUnmatched"/>
+        /// still is. Uses the transcript's Net and Station (a station named in the text, such as "Tower, ...", is parsed as
+        /// usual). The work runs on the next game tick. Returns false when it could not be queued (not available, empty text,
+        /// queue full).
+        /// </summary>
+        public static bool Interpret(OverwatchTranscript transcript) { return ApiHub.EnqueueInterpret(transcript); }
+
+        /// <summary>Main thread only. Turns monitoring of a net on or off, the same as the player's monitor button: saved to the configuration and logged.</summary>
+        public static void SetMonitor(OverwatchNet net, bool on) { ApiTuning.SetMonitor(ApiHub.Tuning, net, on); }
+
+        /// <summary>Main thread only. Selects the net, the same as the player's channel keys (ignored while the player is transmitting): logged like them.</summary>
+        public static void SelectNet(OverwatchNet net) { ApiTuning.Select(ApiHub.Tuning, net); }
+
+        /// <summary>
         /// Puts an area mission on the TASK board. AWACS assigns individual detected tracks of the right kind inside the
         /// circle, preferred target first, re-assigns as they die and says "task complete" when none are left.
         /// Returns the mission id, or 0 when the request is invalid.

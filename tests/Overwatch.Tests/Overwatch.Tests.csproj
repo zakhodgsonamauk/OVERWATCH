@@ -25,6 +25,7 @@
     <Compile Include="../../src/Audio/NativeJob.cs" Link="src/NativeJob.cs" />
     <Compile Include="../../src/Api/ApiCore.cs" Link="src/ApiCore.cs" />
     <Compile Include="../../src/Api/OverwatchApi.cs" Link="src/OverwatchApi.cs" />
+    <Compile Include="../../src/Api/ApiPicture.cs" Link="src/ApiPicture.cs" />
     <Compile Include="../../src/Api/SynthGate.cs" Link="src/SynthGate.cs" />
     <Compile Include="../../src/Api/SpeakCompletion.cs" Link="src/SpeakCompletion.cs" />
     <Compile Include="../../src/Comms/RadioNets.cs" Link="src/RadioNets.cs" />

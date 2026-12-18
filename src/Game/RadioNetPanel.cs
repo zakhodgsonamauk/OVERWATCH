@@ -18,6 +18,8 @@ namespace Overwatch.Game{
   /// <summary>Why a heard line plays (selected, monitored, urgent, direct, player, system) under the current tuning.</summary>
   internal static string Why(RadioRole role,RadioEventType type,int priority)=>RadioNetPolicy.Why(Active,Selected,MonitorCommand,role,type,priority,MonitorTactical,MonitorAir,MonitorFullCommand,MonitorTower,MonitorHq,Plugin.Cfg==null||Plugin.Cfg.RadioHqUrgentAlwaysHeard.Value)??"system";
   internal static void Reset(){Activity.Clear();Active=Transmitting=MonitorTactical=MonitorAir=MonitorFullCommand=MonitorTower=Editing=false;MonitorCommand=MonitorHq=true;Selected=LastTransmit=RadioNet.Command;ReceiveNet=RadioNet.Auto;ReceiveSpeaker=null;Station="Overwatch";_towerId=0;_towerName=null;_receiveUntil=0;_receiveToken++;}
+  /// <summary>Selects a net directly (plug-in API); ignored while transmitting, like the channel keys.</summary>
+  internal static void Select(RadioNet net){if(!Transmitting&&net>=RadioNet.Command&&net<=RadioNet.Hq){Selected=net;LogTuning();}}
   internal static void Cycle(int direction){if(!Transmitting){Selected=RadioNetPolicy.Step(Selected,direction);LogTuning();}}
   private static void LogTuning(){Plugin.Log?.LogInfo("Radio channel: "+RadioNetPolicy.Name(Selected)+"; monitors CMD="+MonitorFullCommand+" TAC="+MonitorTactical+" AIR="+MonitorAir+" TOWER="+MonitorTower+" HQ="+MonitorHq+" PRI="+MonitorCommand);}
   internal static void SetMonitor(Config cfg,RadioNet net,bool value){
@@ -171,5 +173,14 @@ namespace Overwatch.Game{
 
    }finally{GUI.color=oldColor;GUI.matrix=oldMatrix;GUI.enabled=oldEnabled;}
   }
+ }
+}
+namespace Overwatch.Game{
+ /// <summary>Applies plug-in radio requests through the same panel code the player's buttons use.</summary>
+ internal sealed class RadioNetPanelTuning:Overwatch.Api.ITuningTarget{
+  internal static readonly RadioNetPanelTuning Instance=new RadioNetPanelTuning();
+  public bool Transmitting=>RadioNetPanel.Transmitting;
+  public void SetMonitor(RadioNet net,bool on)=>RadioNetPanel.SetMonitor(Plugin.Cfg,net,on);
+  public void Select(RadioNet net)=>RadioNetPanel.Select(net);
  }
 }

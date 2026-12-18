@@ -41,6 +41,8 @@ namespace Overwatch.Comms
                 ApiHub.OnError = e => _log?.LogWarning("Plug-in handler failed: " + e.GetType().Name + ": " + e.Message);
                 ApiHub.ApplyConfigDefault(_config.ExternalTaskingAuthority.Value);
                 ApiHub.CallsignSource = () => _config.EffectivePlayerCallsign;
+                ApiHub.PictureSource = () => _sharedSnapshot;
+                ApiHub.Tuning = RadioNetPanelTuning.Instance;
                 ApiHub.Completion.OnError = ApiHub.OnError;
                 _availability.Raise = ApiHub.RaiseAvailability;
                 _areaMissions.Say = text => QueueText(RadioRole.Awacs, RadioEventType.VoiceCommandResponse, text, _pilotNow,
@@ -56,6 +58,8 @@ namespace Overwatch.Comms
             if (_availabilityAircraft != snapshot.Player.AircraftInstanceId) { _availabilityAircraft = snapshot.Player.AircraftInstanceId; _availability.ResetGround(); }
             _availability.ObserveGrounded(_config.EffectivePlayerCallsign, snapshot.Player.Valid, snapshot.Player.Grounded, snapshot.Time);
             ApiHub.DrainSpeech(this);
+            while (ApiHub.TryDequeueInterpret(out var interpret))
+                ApiHub.RunInterpret(interpret, t => RunInterpret(snapshot, t));
             while (ApiHub.TryDequeueMission(out var request))
             {
                 if (request.Remove) _areaMissions.Remove(request.Id, "removed");
@@ -63,6 +67,15 @@ namespace Overwatch.Comms
             }
             if (_areaMissions.Missions.Count > 0)
                 _areaMissions.Tick(snapshot, _config.EffectivePlayerCallsign, _config.AwacsCallsign.Value);
+        }
+
+        /// <summary>OVERWATCH's normal handling of a transcript a plug-in handed back (OverwatchApi.Interpret).</summary>
+        private void RunInterpret(Snapshot world, OverwatchTranscript t)
+        {
+            if (!_config.Enabled.Value || !world.InMission || !world.Player.Valid) { _log.LogInfo("Interpret ignored: no mission or no aircraft."); return; }
+            RadioNet net = ApiMap.InterpretNet(t.Net, t.Station);
+            _log.LogInfo("Interpret by plug-in: " + RadioNetPolicy.Name(net) + ": " + t.Text);
+            HandleMicrophoneCommand(world, t.Text, world.Time, net, world.Time, 0);
         }
 
         bool ISpeakSink.Speak(OverwatchStation station, OverwatchNet net, string text, int directorPriority, bool urgent,
@@ -92,7 +105,7 @@ namespace Overwatch.Comms
         /// <summary>True when a plug-in claimed the transcript; OVERWATCH then does not interpret or answer it.</summary>
         private bool ApiHeard(string text, RadioNet net, float time)
         {
-            if (ApiHub.Heard == null) return false;
+            if (ApiHub.Heard == null || ApiHub.Interpreting) return false;
             var intent = VoiceIntentParser.Parse(text, _config.AwacsCallsign.Value, _config.EffectivePlayerCallsign);
             return ApiHub.Hear(ApiTranscript(text, net, intent.StationAddressed ? intent.Station : VoiceStation.Unspecified, time));
         }

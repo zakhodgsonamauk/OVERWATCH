@@ -77,6 +77,16 @@ namespace Overwatch.Api
             return radius >= AreaMissionDefaults.MinRadius && radius <= AreaMissionDefaults.MaxRadius &&
                 !float.IsNaN(centre.x + centre.y + centre.z) && !float.IsInfinity(centre.x + centre.y + centre.z);
         }
+        /// <summary>The net and station a transcript run through <see cref="OverwatchApi.Interpret"/> is handled on.
+        /// A named station wins over the net; HQ and air-to-air carry no commands, so those handle as Command.</summary>
+        internal static Overwatch.Comms.RadioNet InterpretNet(OverwatchNet net, OverwatchStation station)
+        {
+            if (station == OverwatchStation.Tower) return Overwatch.Comms.RadioNet.Tower;
+            if (station == OverwatchStation.Ground) return Overwatch.Comms.RadioNet.Tactical;
+            if (net == OverwatchNet.Tower) return Overwatch.Comms.RadioNet.Tower;
+            if (net == OverwatchNet.Tactical) return Overwatch.Comms.RadioNet.Tactical;
+            return Overwatch.Comms.RadioNet.Command;
+        }
         /// <summary>Calls subscribers in subscription order; the first that returns true wins and stops the chain.
         /// A subscriber that throws is skipped. Null list returns false at no cost.</summary>
         internal static bool Dispatch(TranscriptHandler handlers, OverwatchTranscript t, Action<Exception> onError = null)
@@ -150,11 +160,47 @@ namespace Overwatch.Api
             return accepted;
         }
         internal static bool TryDequeueMission(out MissionRequest r) { return Missions.TryDequeue(out r); }
-        internal static bool Hear(OverwatchTranscript t) { return ApiMap.Dispatch(Heard, t, OnError); }
+        // Plug-in requests that must run on the main thread, with what the director supplies once it is running.
+        internal static volatile Func<Snapshot> PictureSource;
+        internal static volatile ITuningTarget Tuning;
+        static readonly ConcurrentQueue<OverwatchTranscript> Interprets = new ConcurrentQueue<OverwatchTranscript>();
+        /// <summary>True while a transcript from Interpret runs: TranscriptHeard is not raised for it (Unmatched still is).</summary>
+        internal static bool Interpreting;
+        static bool _pictureFailed;
+        internal static bool EnqueueInterpret(OverwatchTranscript t)
+        {
+            if (!Available || t == null || string.IsNullOrWhiteSpace(t.Text) || Interprets.Count >= MaxQueued) return false;
+            Interprets.Enqueue(t); return true;
+        }
+        internal static bool TryDequeueInterpret(out OverwatchTranscript t) { return Interprets.TryDequeue(out t); }
+        /// <summary>Runs one queued Interpret transcript through the director's handler with the Heard check off.</summary>
+        internal static void RunInterpret(OverwatchTranscript t, Action<OverwatchTranscript> handle)
+        {
+            Interpreting = true;
+            try { handle(t); }
+            catch (Exception e) { OnError?.Invoke(e); }
+            finally { Interpreting = false; }
+        }
+        internal static OverwatchPicture GetPicture(int maxContacts)
+        {
+            try
+            {
+                if (!Available) return null;
+                var source = PictureSource; if (source == null) return null;
+                return PictureBuilder.Build(source(), maxContacts, ApiMap.Callsign(CallsignSource?.Invoke()));
+            }
+            catch (Exception e)
+            {
+                if (!_pictureFailed) { _pictureFailed = true; OnError?.Invoke(e); }
+                return null;
+            }
+        }
+        internal static bool Hear(OverwatchTranscript t) { return !Interpreting && ApiMap.Dispatch(Heard, t, OnError); }
         internal static bool Unmatch(OverwatchTranscript t) { return ApiMap.Dispatch(Unmatched, t, OnError); }
         internal static void Reset() // tests and mission end
         {
-            while (Speech.TryDequeue(out _)) { } while (Missions.TryDequeue(out _)) { }
+            while (Speech.TryDequeue(out _)) { } while (Missions.TryDequeue(out _)) { } while (Interprets.TryDequeue(out _)) { }
+            Interpreting = false; _pictureFailed = false;
             Completion.DropAll(); AvailabilityChanged = null;
             Heard = null; Unmatched = null; TargetAssigned = null; Completed = null; Cancelled = null;
         }

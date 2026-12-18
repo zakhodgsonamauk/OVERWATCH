@@ -123,6 +123,56 @@ event TranscriptHandler OverwatchApi.TranscriptUnmatched;
 - It covers two reply paths: the "unable" / "say again" given for a transmission OVERWATCH could not match to anything, and the "say again" for a transmission whose request it could not make out.
 - It does **not** cover the Tower procedure's own "say again" (clearances and arrival procedure), the "say again" given to an AWACS check-in, or "unable" answers to requests OVERWATCH understood but cannot do (for example weather).
 
+## Picture, interpret and radio settings
+
+Four calls for a plug-in that wants to read the situation, hand a transcript back, or set the radio. All are **main thread
+only**.
+
+### GetPicture
+
+```csharp
+OverwatchPicture OverwatchApi.GetPicture(int maxContacts);
+```
+
+What the player's side has **detected**, plus the player's own state. It reads the same snapshot OVERWATCH builds its own
+picture and bogey-dope answers from, so a unit the side has not detected never appears (stale tracks and missiles are left
+out, as in OVERWATCH's own picture). Returns `null` before a mission or while the player has no aircraft. It never throws:
+on an error it logs once and returns `null`.
+
+`OverwatchPicture`: `Callsign`, `AircraftType`, `Weapons` (short summary, for example `2x AAM-36, 4x AGM-48, gun 400`),
+`X`, `Y`, `Z` (world position), `AltitudeMeters`, `SpeedKnots`, `HeadingDegrees`, `FuelPercent` (0 to 100), `Airborne`,
+`Contacts`.
+
+`OverwatchContact`: `TrackId`, `Kind` (`air`, `ground`, `sea`, `sam` or `structure`), `TypeName`, `Side` (`hostile`,
+`unknown` or `friendly`; detected tracks are enemy units, so they read `hostile`), `X`, `Y`, `Z`, `SecondsSinceSeen`.
+
+`Contacts` is nearest the player first (horizontal distance) and holds at most `maxContacts` (zero or less gives an empty
+list).
+
+### Interpret
+
+```csharp
+bool OverwatchApi.Interpret(OverwatchTranscript transcript);
+```
+
+Runs OVERWATCH's normal handling of a transcript (station parsing, intent, dispatch and replies) as if no plug-in had
+claimed it. `TranscriptHeard` is **not** raised for it; `TranscriptUnmatched` still is. A station named in the text
+("Tower, ...") is parsed as usual. When the text names none, `Station` and `Net` decide the net it is handled on: a Tower
+station or net handles on Tower, a Ground station or Tactical net on Tactical, anything else (including HQ and Air, which
+carry no commands) on Command. The work runs on the next game tick. Returns `false` when it could not be queued
+(OVERWATCH not available, empty text, queue full).
+
+### SetMonitor and SelectNet
+
+```csharp
+void OverwatchApi.SetMonitor(OverwatchNet net, bool on);
+void OverwatchApi.SelectNet(OverwatchNet net);
+```
+
+The same as the player's own buttons. `SetMonitor` switches monitoring of a net on or off and saves it to the
+`[RadioChannels]` config; `SelectNet` selects the net like the channel keys do and is ignored while the player is
+transmitting. Both write the usual "Radio channel: ..." log line. An unknown net value changes nothing.
+
 ## Area missions on the TASK board
 
 ```csharp

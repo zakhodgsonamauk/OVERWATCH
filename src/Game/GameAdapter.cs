@@ -170,6 +170,24 @@ namespace Overwatch.Game
             return report;
         }
 
+        /// <summary>Short loadout summary for the plug-in picture; null when it cannot be read.</summary>
+        private static string ReadWeapons(global::Aircraft aircraft)
+        {
+            try
+            {
+                var entries=new System.Collections.Generic.List<Overwatch.Api.WeaponSummary.Entry>();
+                foreach(var station in aircraft.weaponStations)
+                {
+                    var info=station?.WeaponInfo;
+                    if(info==null||station.Cargo||info.hideInDisplay)continue;
+                    string name=string.IsNullOrEmpty(info.shortName)?info.weaponName:info.shortName;
+                    entries.Add(new Overwatch.Api.WeaponSummary.Entry{Name=name,Count=station.Ammo,Gun=info.gun});
+                }
+                return Overwatch.Api.WeaponSummary.Build(entries);
+            }
+            catch(System.Exception){return null;}
+        }
+
         private static void FillPlayer(Snapshot snapshot,global::Aircraft aircraft) => snapshot.Player=ReadPlayer(aircraft);
 
         internal static PlayerState ReadPlayer(global::Aircraft aircraft)
@@ -183,6 +201,7 @@ namespace Overwatch.Game
             result.GearDown=aircraft.gearDeployed;result.FuelFraction=SafeFuelLevel(aircraft);
             result.Destroyed=aircraft.disabled||aircraft.unitState==global::Unit.UnitState.Destroyed;result.Ejected=aircraft.HasEjected();
             result.Grounded=aircraft.IsLanded()||HasWeightOnWheels(aircraft)||(result.GearDown&&result.AltitudeAglM<2&&result.SpeedMs<45);
+            result.Weapons=ReadWeapons(aircraft);
             result.VerticalOperationsSupported=parameters!=null&&parameters.verticalLanding;
             result.RunwayProceduresSupported=parameters!=null&&!parameters.verticalLanding;
             result.ConventionalVtolDepartureSupported=result.VerticalOperationsSupported&&TowerDepartureModePolicy.SupportsBoth(aircraft.definition?.jsonKey);

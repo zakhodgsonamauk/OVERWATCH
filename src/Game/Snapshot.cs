@@ -44,6 +44,7 @@ namespace Overwatch.Game
         public bool GearDown;
         public bool Grounded;            // gear down + ~0 AGL (debounced by detectors, raw here)
         public float FuelFraction;       // 0..1
+        public string Weapons;           // short loadout summary, e.g. "2x AAM-36, gun 400"; null when unknown
         public bool Ejected;
         public bool Destroyed;
         public bool VerticalOperationsSupported;
