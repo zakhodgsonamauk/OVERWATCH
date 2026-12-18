@@ -143,7 +143,7 @@ namespace Overwatch.Game
             Owner = owner; _tabButton = button; _screens = screens; _slot = slot; _screen = screen; _panel = panel; _selection = selection;
             _oldLabel = oldLabel; _oldEnabled = enabledBefore; _oldInteractable = interactableBefore; _font = font; _nativeFrame = frame?.sprite;
             _canvas = owner.GetComponentInParent<Canvas>();
-            ThemeManager.ThemeGroupChanged += ReadTheme;
+            ThemeManager.ThemeGroupChanged.AddListener(this, ReadTheme);
             ReadTheme();
         }
         internal void AddButtonListener() { _listener = () => Owner.PressRightButton(_tabButton); _tabButton.onClick.AddListener(_listener); }
@@ -331,7 +331,7 @@ namespace Overwatch.Game
         internal void Detach(bool destroy = true)
         {
             if (_detached) return; _detached = true;
-            ThemeManager.ThemeGroupChanged -= ReadTheme;
+            ThemeManager.ThemeGroupChanged.RemoveListener(this);
             if (_screens != null && _slot >= 0 && _slot < _screens.Count && _screens[_slot] == _screen) _screens[_slot] = null;
             if (_tabButton != null) { if (_listener != null) _tabButton.onClick.RemoveListener(_listener); _tabButton.enabled = _oldEnabled; _tabButton.interactable = _oldInteractable; var label = _tabButton.GetComponentInChildren<TMP_Text>(true); if (label != null) label.text = _oldLabel; }
             if (_selection != null) Object.Destroy(_selection);

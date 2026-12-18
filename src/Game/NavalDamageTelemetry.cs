@@ -2,7 +2,7 @@ using System;using System.Reflection;using System.Collections.Generic;using Harm
 namespace Overwatch.Game{
  internal static partial class NavalNativeTelemetry{
   private static readonly PropertyInfo MissileOwner=AccessTools.Property(typeof(Missile),"owner");
-  private static readonly FieldInfo OriginalBuoyancy=AccessTools.Field(typeof(ShipPart),"originalDisplacement"),CurrentBuoyancy=AccessTools.Field(typeof(ShipPart),"displacement"),LeakRate=AccessTools.Field(typeof(ShipPart),"leakRate"),PartHeight=AccessTools.Field(typeof(ShipPart),"height"),ControlActive=AccessTools.Field(typeof(ShipPart),"damageControlActive"),ControlAvailable=AccessTools.Field(typeof(Ship),"damageControlAvailable"),Detached=AccessTools.Field(typeof(UnitPart),"detachedFromUnit"),HostedParticles=AccessTools.Field(typeof(UnitPart),"hostedParticles"),FireDamage=AccessTools.Field(typeof(DamageParticles),"fireDamage"),FireLifetime=AccessTools.Field(typeof(DamageParticles),"fireLifetime"),FireAge=AccessTools.Field(typeof(DamageParticles),"time"),FireParent=AccessTools.Field(typeof(DamageParticles),"unitPart");
+  private static readonly FieldInfo OriginalBuoyancy=AccessTools.Field(typeof(ShipPart),"originalDisplacement"),CurrentBuoyancy=AccessTools.Field(typeof(ShipPart),"displacement"),LeakRate=AccessTools.Field(typeof(ShipPart),"leakRate"),PartHeight=AccessTools.Field(typeof(ShipPart),"height"),ControlActive=AccessTools.Field(typeof(ShipPart),"damageControlActive"),ControlAvailable=AccessTools.Field(typeof(Ship),"damageControlAvailable"),HostedParticles=AccessTools.Field(typeof(UnitPart),"hostedParticles"),FireDamage=AccessTools.Field(typeof(DamageParticles),"fireDamage"),FireLifetime=AccessTools.Field(typeof(DamageParticles),"fireLifetime"),FireAge=AccessTools.Field(typeof(DamageParticles),"time"),FireParent=AccessTools.Field(typeof(DamageParticles),"unitPart");
   private static float Value(FieldInfo field,object value){if(field==null||value==null)return float.NaN;object raw=field.GetValue(value);return raw is float f?f:float.NaN;}
   private static bool Flag(FieldInfo field,object value)=>field!=null&&field.GetValue(value) is bool b&&b;
   internal static bool HasLiveFire(UnitPart part){
@@ -24,7 +24,7 @@ namespace Overwatch.Game{
   private static void ObserveDamageConditions(Ship ship,uint id,float now){
    if(!(AllParts?.GetValue(ship) is IList<ShipPart> parts)||OriginalBuoyancy==null||CurrentBuoyancy==null||LeakRate==null||PartHeight==null)return;
    double original=0,current=0;bool fire=false,flood=false,control=false;int burning=0;
-   foreach(var part in parts){if(part==null||Flag(Detached,part))continue;float a=Value(OriginalBuoyancy,part),b=Value(CurrentBuoyancy,part),leak=Value(LeakRate,part),height=Value(PartHeight,part);
+   foreach(var part in parts){if(part==null||part.IsDetached())continue;float a=Value(OriginalBuoyancy,part),b=Value(CurrentBuoyancy,part),leak=Value(LeakRate,part),height=Value(PartHeight,part);
     if(a>0&&!float.IsInfinity(a)&&!float.IsNaN(b)&&!float.IsInfinity(b)){original+=a;current+=Math.Max(0,Math.Min(a,b));if(leak>0&&b<a*.999f&&part.transform.position.y-height<Datum.LocalSeaY)flood=true;}
     control|=Flag(ControlActive,part)&&Value(ControlAvailable,ship)>0&&!ship.disabled;
     if(HasLiveFire(part)){burning++;fire=true;}

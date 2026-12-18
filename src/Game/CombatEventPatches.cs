@@ -28,7 +28,7 @@ namespace Overwatch.Game
             RadioEventBus.Enqueue(fact);
         }
     }
-    [HarmonyPatch(typeof(global::Unit),"ReportKilled")]
+    [HarmonyPatch(typeof(global::Unit),"ReportKilled",new System.Type[]{typeof(KillCause)})]
     internal static class UnitReportKilledPatch
     {
         static void Postfix(global::Unit __instance,Dictionary<PersistentID,float> ___damageCredit)

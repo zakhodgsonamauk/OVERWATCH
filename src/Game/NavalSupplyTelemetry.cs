@@ -53,6 +53,6 @@ namespace Overwatch.Game {
  [HarmonyPatch(typeof(Rearmer),"RefillOtherRearmer")]
  internal static class NavalStoresDeliveryPatch {
   static void Prefix(Rearmer toRearmer,out float __state){__state=toRearmer==null?float.NaN:toRearmer.Capacity;}
-  static void Postfix(Rearmer __instance,Rearmer toRearmer,float __state){try{if(toRearmer!=null&&toRearmer.Unit is Ship ship)NavalNativeTelemetry.SupplyReceipt(ship,__instance.Unit,toRearmer.Capacity-__state,true);}catch(Exception e){Plugin.Log?.LogWarning("Naval stores receipt unavailable; native delivery retained: "+e.Message);}}
+  static void Postfix(Rearmer __instance,Rearmer toRearmer,float __state){try{if(toRearmer!=null&&toRearmer.attachedUnit is Ship ship)NavalNativeTelemetry.SupplyReceipt(ship,__instance.attachedUnit,toRearmer.Capacity-__state,true);}catch(Exception e){Plugin.Log?.LogWarning("Naval stores receipt unavailable; native delivery retained: "+e.Message);}}
  }
 }

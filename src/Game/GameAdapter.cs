@@ -21,14 +21,22 @@ namespace Overwatch.Game
             return false;
         }
         private static readonly System.Reflection.FieldInfo RunwayDirectionField=typeof(global::Airbase.Runway).GetField("CurrentlyOperatingReversed",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.Public|System.Reflection.BindingFlags.NonPublic);
+        private static readonly System.Reflection.FieldInfo CrossingRunwaysField=typeof(global::Airbase.Runway).GetField("crossingRunways",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.Public|System.Reflection.BindingFlags.NonPublic);
+        // 0.35 removed Runway.CrossingRunwaysInUse(); rebuilt from the (private) crossing list and the public LandingsInProgress().
+        private static bool CrossingRunwaysInUse(global::Airbase.Runway strip)
+        {
+            if(strip==null||!(CrossingRunwaysField?.GetValue(strip) is System.Collections.Generic.IEnumerable<global::Airbase.Runway> crossing))return false;
+            foreach(var other in crossing)if(other!=null&&other.LandingsInProgress())return true;
+            return false;
+        }
         private static readonly System.Collections.Generic.Dictionary<global::UnitDefinition,int> AircraftKinds=new System.Collections.Generic.Dictionary<global::UnitDefinition,int>();
         internal static bool HasRadarPayload(global::Aircraft aircraft)
         {
             // Inspect the actual fitted loadout, not the definition's available options,
             // the nose radar, or whether the pilot currently has radar switched on.
-            var mounts=aircraft==null?null:aircraft.loadout?.weapons;
+            var mounts=aircraft==null?null:aircraft.loadout?.mounts;
             if(mounts==null)return false;
-            foreach(var mount in mounts)if(mount!=null&&mount.radar)return true;
+            foreach(var mount in mounts)if(mount.WeaponMount!=null&&mount.WeaponMount.radar)return true;
             return false;
         }
         private static int AircraftKind(global::Aircraft a)
@@ -247,7 +255,7 @@ namespace Overwatch.Game
             {
                 result.PlayerOnRunway=strip.AircraftOnRunway(player);
                 result.PlayerOnFinal=strip.AircraftOnApproach(player,5556,true)&&Vector3.Dot(player.transform.forward,direction)>.866f;
-                result.TrafficConflict=strip.OtherAircraftUsingRunway(player)||strip.CrossingRunwaysInUse()||_trafficAircraft.Any(traffic=>strip.AircraftOnRunway(traffic));
+                result.TrafficConflict=strip.OtherAircraftUsingRunway(player)||CrossingRunwaysInUse(strip)||_trafficAircraft.Any(traffic=>strip.AircraftOnRunway(traffic));
                 result.TrafficKnown=global::UnitRegistry.allUnits!=null;
             }
             catch(Exception failure)
