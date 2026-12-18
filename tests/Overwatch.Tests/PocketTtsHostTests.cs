@@ -15,30 +15,33 @@ namespace Overwatch.Tests
         private readonly string _dir = Path.Combine(Path.GetTempPath(), "pthost-" + Guid.NewGuid().ToString("N"));
         private readonly List<PocketTtsHost> _hosts = new List<PocketTtsHost>();
         private readonly List<string> _log = new List<string>();
+        // Unique process name per test class so other classes cannot race on it.
+        private const string FakeName = "fake-pt-host-tests";
 
         public PocketTtsHostTests() { Directory.CreateDirectory(_dir); }
 
         public void Dispose()
         {
             foreach (var h in _hosts) h.Dispose();
-            foreach (var p in Process.GetProcessesByName("fake-pockettts-helper")) { try { p.Kill(); } catch { } }
+            foreach (var p in Process.GetProcessesByName(FakeName)) { try { p.Kill(); } catch { } }
             try { Directory.Delete(_dir, true); } catch { }
             Environment.SetEnvironmentVariable("FAKE_READY_DELAY_MS", null);
             Environment.SetEnvironmentVariable("FAKE_NEVER_READY", null);
             Environment.SetEnvironmentVariable("FAKE_EXIT3_ONCE_FILE", null);
             Environment.SetEnvironmentVariable("FAKE_PID_FILE", null);
+            Environment.SetEnvironmentVariable("FAKE_STDERR_LINES", null);
         }
 
         private string FakeDir()
         {
             string src = AppDomain.CurrentDomain.BaseDirectory;
-            File.Copy(Path.Combine(src, "fake-pockettts-helper.exe"), Path.Combine(_dir, "fake-pockettts-helper.exe"), true);
+            File.Copy(Path.Combine(src, "fake-pockettts-helper.exe"), Path.Combine(_dir, FakeName + ".exe"), true);
             return _dir;
         }
 
         private PocketTtsHost Make(string dir, int timeoutMs = 10000)
         {
-            var h = new PocketTtsHost(dir, 2, Process.GetCurrentProcess().Id, "fake-pockettts-helper.exe", timeoutMs);
+            var h = new PocketTtsHost(dir, 2, Process.GetCurrentProcess().Id, FakeName + ".exe", timeoutMs);
             h.Log += m => { lock (_log) _log.Add(m); };
             _hosts.Add(h);
             return h;
@@ -51,7 +54,7 @@ namespace Overwatch.Tests
             return cond();
         }
 
-        private static int CountFake() => Process.GetProcessesByName("fake-pockettts-helper").Length;
+        private static int CountFake() => Process.GetProcessesByName(FakeName).Length;
 
         [Fact]
         public void MissingExeLogsOnceAndStaysNull()
@@ -132,9 +135,106 @@ namespace Overwatch.Tests
             Make(_dir).Dispose(); // before start
         }
 
+        [Fact]
+        public void DuplicateReportAfterRestartKeepsTheFreshHelper()
+        {
+            var h = Make(FakeDir());
+            h.StartInBackground();
+            Assert.True(Wait(() => h.BaseUri != null, 8000));
+            var first = h.BaseUri;
+            KillAllFakes();
+            h.ReportUnreachable(); h.ReportUnreachable(); h.ReportUnreachable(); // several in-flight lines
+            Assert.True(Wait(() => h.BaseUri != null && h.BaseUri != first, 8000), "no restart");
+            h.ReportUnreachable(); h.ReportUnreachable(); // late, stale
+            Thread.Sleep(2000);
+            Assert.NotNull(h.BaseUri);
+            Assert.Equal(1, CountFake());
+            Assert.DoesNotContain(_log, l => l.Contains("staying down"));
+        }
+
+        [Fact]
+        public void ReportUnreachableReturnsAtOnce()
+        {
+            var h = Make(FakeDir());
+            h.StartInBackground();
+            Assert.True(Wait(() => h.BaseUri != null, 8000));
+            KillAllFakes();
+            var sw = Stopwatch.StartNew();
+            h.ReportUnreachable();
+            Assert.True(sw.ElapsedMilliseconds < 50, "blocked " + sw.ElapsedMilliseconds + " ms");
+            Assert.True(Wait(() => h.BaseUri != null, 8000));
+        }
+
+        [Fact]
+        public void ReportBeforeStartAndAfterDisposeDoNotThrow()
+        {
+            var h = Make(FakeDir());
+            h.ReportUnreachable();
+            h.StartInBackground();
+            Assert.True(Wait(() => h.BaseUri != null, 8000));
+            h.Dispose();
+            h.ReportUnreachable();
+            Thread.Sleep(300);
+            Assert.Null(h.BaseUri);
+            Assert.Equal(0, CountFake());
+        }
+
+        [Fact]
+        public void DisposeBeforeReadyIsQuickAndLeavesNothing()
+        {
+            Environment.SetEnvironmentVariable("FAKE_NEVER_READY", "1");
+            var h = Make(FakeDir(), 30000);
+            h.StartInBackground();
+            Assert.True(Wait(() => CountFake() == 1, 5000));
+            var sw = Stopwatch.StartNew();
+            h.Dispose();
+            Assert.True(sw.ElapsedMilliseconds <= 2000, "Dispose took " + sw.ElapsedMilliseconds + " ms");
+            Assert.True(Wait(() => CountFake() == 0, 2000));
+            Thread.Sleep(600);
+            Assert.DoesNotContain(_log, l => l.Contains("exited before it was ready"));
+        }
+
+        [Fact]
+        public void DisposeDuringLaunchIsQuickAndLeavesNothing()
+        {
+            Environment.SetEnvironmentVariable("FAKE_NEVER_READY", "1");
+            var h = Make(FakeDir(), 30000);
+            h.StartInBackground();
+            var sw = Stopwatch.StartNew();
+            h.Dispose();
+            Assert.True(sw.ElapsedMilliseconds <= 2000, "Dispose took " + sw.ElapsedMilliseconds + " ms");
+            Assert.True(Wait(() => CountFake() == 0, 2000));
+            Thread.Sleep(800);
+            Assert.Equal(0, CountFake());
+        }
+
+        [Fact]
+        public void HelperStderrGoesToLogCappedAt200Lines()
+        {
+            Environment.SetEnvironmentVariable("FAKE_STDERR_LINES", "250");
+            var h = Make(FakeDir());
+            h.StartInBackground();
+            Assert.True(Wait(() => h.BaseUri != null, 8000));
+            Assert.True(Wait(() => { lock (_log) return _log.Any(l => l.Contains("suppressed")); }, 3000));
+            lock (_log)
+            {
+                Assert.Equal(200, _log.Count(l => l.StartsWith("[pockettts] fake log line")));
+                Assert.Equal(1, _log.Count(l => l.Contains("further helper output suppressed")));
+            }
+        }
+
+        [Fact]
+        public void VoicesIsReadOnly()
+        {
+            var h = Make(FakeDir());
+            h.StartInBackground();
+            Assert.True(Wait(() => h.BaseUri != null, 8000));
+            Assert.False(h.Voices is List<string>);
+        }
+
         private static void KillAllFakes()
         {
-            foreach (var p in Process.GetProcessesByName("fake-pockettts-helper")) { try { p.Kill(); p.WaitForExit(1000); } catch { } }
+            foreach (var p in Process.GetProcessesByName(FakeName)) { try { p.Kill(); p.WaitForExit(1000); } catch { } }
         }
     }
 }

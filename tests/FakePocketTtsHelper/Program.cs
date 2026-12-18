@@ -23,6 +23,8 @@ internal static class Program
         TcpListener listener;
         try { listener = new TcpListener(IPAddress.Loopback, port); listener.Start(); }
         catch (SocketException) { return 3; }
+        int errLines; int.TryParse(Environment.GetEnvironmentVariable("FAKE_STDERR_LINES"), out errLines);
+        for (int i = 0; i < errLines; i++) Console.Error.WriteLine("fake log line " + i);
         string pidFile = Environment.GetEnvironmentVariable("FAKE_PID_FILE");
         if (!string.IsNullOrEmpty(pidFile)) File.AppendAllText(pidFile, Process.GetCurrentProcess().Id + "\n");
         int delay; int.TryParse(Environment.GetEnvironmentVariable("FAKE_READY_DELAY_MS"), out delay);

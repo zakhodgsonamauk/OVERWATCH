@@ -15,6 +15,7 @@ namespace Overwatch.Audio
     /// never throws; trouble goes to <see cref="Log"/>.</summary>
     internal sealed class PocketTtsHost : IPocketTtsHost
     {
+        private const int MaxStderrLines = 200;
         internal const string ExeName = "pockettts-helper.exe";
         private readonly string _helperDir, _exeName;
         private readonly int _threads, _parentPid, _readyTimeoutMs;
@@ -23,6 +24,8 @@ namespace Overwatch.Audio
         private Process _process;
         private Uri _baseUri;
         private IReadOnlyList<string> _voices;
+        private bool _reportPending, _handling;
+        private int _stderrLines;
         private bool _started, _disposed, _launching, _down;
         private int _restarts;
         private int _generation;
@@ -40,19 +43,12 @@ namespace Overwatch.Audio
 
         public Uri BaseUri
         {
-            get
-            {
-                lock (_gate)
-                {
-                    if (_baseUri != null && !Alive(_process)) { _baseUri = null; _voices = null; }
-                    return _baseUri;
-                }
-            }
+            get { lock (_gate) { return _baseUri != null && Alive(_process) ? _baseUri : null; } }
         }
 
         public IReadOnlyList<string> Voices
         {
-            get { lock (_gate) { return BaseUri == null ? null : _voices; } }
+            get { lock (_gate) { return _baseUri != null && Alive(_process) ? _voices : null; } }
         }
 
         public void StartInBackground()
@@ -63,32 +59,61 @@ namespace Overwatch.Audio
                 {
                     if (_started || _disposed) return;
                     _started = true;
+                    _launching = true;
                 }
-                RunLaunch(false);
+                StartThread("PocketTTS host", () => { Launch(CurrentGeneration()); });
             }
-            catch (Exception e) { Say("PocketTTS start failed: " + e.Message); }
+            catch (Exception e) { lock (_gate) _launching = false; Say("PocketTTS start failed: " + e.Message); }
         }
 
+        /// <summary>Only flags the report and returns at once; the health probe, kill and restart run on a host thread.</summary>
         public void ReportUnreachable()
         {
             try
             {
-                bool restart;
                 lock (_gate)
                 {
-                    if (_disposed || _down || !_started || _launching) return;
-                    if (_restarts >= 1)
-                    {
-                        _down = true; restart = false;
-                    }
-                    else { _restarts = 1; restart = true; }
+                    if (_disposed || _down || !_started || _launching) return; // stale reports during a (re)launch are ignored
+                    _reportPending = true;
+                    if (_handling) return;
+                    _handling = true;
+                }
+                StartThread("PocketTTS report", HandleReports);
+            }
+            catch (Exception e) { lock (_gate) _handling = false; Say("PocketTTS report failed: " + e.Message); }
+        }
+
+        private void HandleReports()
+        {
+            while (true)
+            {
+                Uri uri;
+                lock (_gate)
+                {
+                    if (!_reportPending || _disposed || _down || _launching) { _reportPending = false; _handling = false; return; }
+                    _reportPending = false;
+                    uri = _baseUri;
+                }
+                if (uri == null) continue; // helper never became ready: not a crash, nothing to restart
+                List<string> ignored;
+                if (CheckHealth(uri, out ignored, 500)) continue; // still answering: the report was stale
+                bool restart;
+                int generation;
+                lock (_gate)
+                {
+                    if (_disposed || _down) continue;
+                    if (_restarts >= 1) { _down = true; restart = false; }
+                    else { _restarts = 1; restart = true; _launching = true; }
                     _baseUri = null; _voices = null;
+                    generation = _generation;
                 }
                 KillCurrent();
-                if (restart) { Say("PocketTTS helper unreachable; restarting once."); RunLaunch(true); }
-                else Say("PocketTTS helper unreachable again; staying down for this session.");
+                if (!restart) { Say("PocketTTS helper unreachable again; staying down for this session."); continue; }
+                Say("PocketTTS helper unreachable; restarting once.");
+                try { Launch(generation); }
+                catch (Exception e) { Say("PocketTTS helper failed: " + e.Message); }
+                finally { lock (_gate) { _launching = false; _reportPending = false; } }
             }
-            catch (Exception e) { Say("PocketTTS restart failed: " + e.Message); }
         }
 
         public void Dispose()
@@ -104,12 +129,18 @@ namespace Overwatch.Audio
                 process = _process; uri = _baseUri; job = _job;
                 _process = null; _baseUri = null; _voices = null; _job = null;
             }
+            var total = Stopwatch.StartNew();
             try
             {
                 if (process != null)
                 {
-                    if (uri != null && Alive(process)) TryShutdown(uri);
-                    try { if (!process.HasExited) process.WaitForExit(2000); } catch { }
+                    // Never ready: no shutdown request, kill at once. Otherwise ask nicely, 2 s in total.
+                    if (uri != null && Alive(process))
+                    {
+                        TryShutdown(uri);
+                        int left = 2000 - (int)total.ElapsedMilliseconds;
+                        try { if (left > 0 && !process.HasExited) process.WaitForExit(left); } catch { }
+                    }
                     try { if (!process.HasExited) process.Kill(); } catch { }
                     try { process.Dispose(); } catch { }
                 }
@@ -118,17 +149,16 @@ namespace Overwatch.Audio
             try { job?.Dispose(); } catch { }
         }
 
-        private void RunLaunch(bool isRestart)
+        private int CurrentGeneration() { lock (_gate) return _generation; }
+
+        private void StartThread(string name, Action body)
         {
-            int generation;
-            lock (_gate) { _launching = true; generation = _generation; }
-            var thread = new Thread(() =>
+            new Thread(() =>
             {
-                try { Launch(generation); }
-                catch (Exception e) { Say("PocketTTS helper failed: " + e.Message); }
-                finally { lock (_gate) _launching = false; }
-            }) { IsBackground = true, Name = "PocketTTS host" };
-            thread.Start();
+                try { body(); }
+                catch (Exception e) { Say(name + " failed: " + e.Message); }
+                finally { if (name == "PocketTTS host") lock (_gate) _launching = false; }
+            }) { IsBackground = true, Name = name }.Start();
         }
 
         private void Launch(int generation)
@@ -151,12 +181,13 @@ namespace Overwatch.Audio
                     _process = process;
                 }
                 int result = WaitReady(process, port, deadline, generation);
-                if (result == 1) return; // ready
+                if (result == 1 || result == 0) { if (result == 0) Kill(process); return; } // ready, or cancelled by Dispose
                 if (result == 3 && attempt == 0) { Say("PocketTTS port was taken; retrying with another port."); continue; }
                 if (result == 2) Say("PocketTTS helper not ready within " + (_readyTimeoutMs / 1000) + " s; lines stay caption-only.");
                 else if (result == 3) Say("PocketTTS helper exited: port taken twice.");
-                else if (result == 4) Say("PocketTTS helper exited before it was ready.");
-                if (result != 0) { Kill(process); lock (_gate) { if (_process == process) _process = null; } }
+                else Say("PocketTTS helper exited before it was ready.");
+                Kill(process);
+                lock (_gate) { if (_process == process) _process = null; }
                 return;
             }
         }
@@ -170,17 +201,18 @@ namespace Overwatch.Audio
                 lock (_gate) { if (_disposed || generation != _generation) return 0; }
                 if (!Alive(process))
                 {
+                    lock (_gate) { if (_disposed || generation != _generation) return 0; }
                     int code = -1;
                     try { code = process.ExitCode; } catch { }
                     return code == 3 ? 3 : 4;
                 }
                 List<string> voices;
-                if (CheckHealth(uri, out voices))
+                if (CheckHealth(uri, out voices, 1000))
                 {
                     lock (_gate)
                     {
                         if (_disposed || generation != _generation) return 0;
-                        _voices = voices; _baseUri = uri;
+                        _voices = voices.AsReadOnly(); _baseUri = uri;
                     }
                     Say("PocketTTS helper ready on port " + port + " (" + voices.Count + " voices).");
                     return 1;
@@ -211,15 +243,26 @@ namespace Overwatch.Audio
                 {
                     UseShellExecute = false,
                     CreateNoWindow = true,
+                    RedirectStandardError = true,
                     WindowStyle = ProcessWindowStyle.Hidden,
                     WorkingDirectory = Path.GetDirectoryName(exe)
                 };
                 Process process = Process.Start(info);
                 if (process == null) { Say("PocketTTS helper did not start."); return null; }
+                process.ErrorDataReceived += OnStderr;
+                try { process.BeginErrorReadLine(); } catch { }
                 AssignToJob(process);
                 return process;
             }
             catch (Exception e) { Say("PocketTTS helper did not start: " + e.Message); return null; }
+        }
+
+        private void OnStderr(object sender, DataReceivedEventArgs e)
+        {
+            if (string.IsNullOrEmpty(e.Data)) return;
+            int n = Interlocked.Increment(ref _stderrLines);
+            if (n <= MaxStderrLines) Say("[pockettts] " + e.Data);
+            else if (n == MaxStderrLines + 1) Say("[pockettts] further helper output suppressed.");
         }
 
         private void AssignToJob(Process process)
@@ -242,13 +285,13 @@ namespace Overwatch.Audio
             finally { listener.Stop(); }
         }
 
-        private static bool CheckHealth(Uri baseUri, out List<string> voices)
+        private static bool CheckHealth(Uri baseUri, out List<string> voices, int timeoutMs)
         {
             voices = null;
             try
             {
                 var request = (HttpWebRequest)WebRequest.Create(new Uri(baseUri, "health"));
-                request.Timeout = 1000; request.ReadWriteTimeout = 1000; request.Proxy = null;
+                request.Timeout = timeoutMs; request.ReadWriteTimeout = timeoutMs; request.Proxy = null;
                 using (var response = (HttpWebResponse)request.GetResponse())
                 using (var reader = new StreamReader(response.GetResponseStream(), Encoding.UTF8))
                 {
@@ -271,7 +314,7 @@ namespace Overwatch.Audio
             try
             {
                 var request = (HttpWebRequest)WebRequest.Create(new Uri(baseUri, "shutdown"));
-                request.Method = "POST"; request.Timeout = 1500; request.ContentLength = 0; request.Proxy = null;
+                request.Method = "POST"; request.Timeout = 500; request.ReadWriteTimeout = 500; request.ContentLength = 0; request.Proxy = null;
                 using (request.GetResponse()) { }
             }
             catch { }
@@ -298,7 +341,7 @@ namespace Overwatch.Audio
 
         private void Say(string message)
         {
-            try { Log?.Invoke(message); } catch { }
+            try { if (!_disposed) Log?.Invoke(message); } catch { }
         }
     }
 }
