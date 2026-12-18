@@ -34,7 +34,7 @@ Lines sent through `Speak` have no recording. OVERWATCH speaks them with Windows
 main thread, and plays it through the same radio filter, reception and queue as recorded lines. The voice for a speaker is
 `voices[Fnv1a32(CALLSIGN.ToUpperInvariant()) % voices.Count]` over the installed voices sorted by name, so one callsign always
 sounds the same. If the speech engine cannot be created or no voice is installed, OVERWATCH logs one line and shows captions only.
-Synthetic lines are played locally; in multiplayer they are not sent to clients.
+Synthetic lines are played on the host or in single-player only; they are not sent to clients, and on a multiplayer client they are caption-only. Voices are looked up on a background thread at start-up; until that finishes (or if it fails), and after three failed renders in a row, lines are caption-only. The game thread never waits for the speech engine.
 
 Configuration (`[Voice]`): `Synthesis.Enabled` (default true), `Synthesis.Voices` (comma list of voice-name fragments; empty = all
 installed), `Synthesis.Rate` (-10..10).
@@ -55,6 +55,13 @@ event TranscriptHandler OverwatchApi.TranscriptUnmatched;
 - `TranscriptUnmatched` fires when OVERWATCH is about to answer "unable" or "say again", **before** that line is queued.
   Returning `true` claims it and nothing is said. A line already spoken cannot be taken back.
 - A handler that throws is logged and skipped.
+
+### Which nets and reply paths the hooks cover
+
+- `TranscriptHeard` fires for transmissions on the Command, Tactical and Tower nets. Transmissions with no selected net or on the Air net never reach plug-ins or OVERWATCH's interpreter.
+- `TranscriptUnmatched` fires only on the Command and Tower nets. A Tactical transmission never reaches it (OVERWATCH gives no reply to Tactical).
+- It covers two reply paths: the "unable" / "say again" given for a transmission OVERWATCH could not match to anything, and the "say again" for a transmission whose request it could not make out.
+- It does **not** cover the Tower procedure's own "say again" (clearances and arrival procedure), the "say again" given to an AWACS check-in, or "unable" answers to requests OVERWATCH understood but cannot do (for example weather).
 
 ## Area missions on the TASK board
 
@@ -91,7 +98,7 @@ time, using OVERWATCH's normal target selection for the role, and briefs bearing
 OverwatchApi.SetExternalAuthority(true);   // OVERWATCH makes no missions of its own
 ```
 
-While on, OVERWATCH does not offer its own strike opportunities or list suggested targets on the board; the caller owns tasking.
+While on, OVERWATCH hides two things: its own strike-opportunity offers (AWACS offering a target), and the suggested-target rows on the TASK board. The caller owns tasking. Missions the player asks for by voice still work.
 The config entry `[Tasking] ExternalAuthority` (default off) is only the start-up value; a call to `SetExternalAuthority` overrides it.
 Missions a player asks for by voice still work.
 

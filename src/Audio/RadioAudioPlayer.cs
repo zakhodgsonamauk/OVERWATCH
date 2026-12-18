@@ -107,6 +107,7 @@ namespace Overwatch.Audio
             if (!RadioRoles.AllowsPlayerSpeech(_config, role, type)) return;
             if (type == RadioEventType.MissileThreat && _config != null && !_config.RadioMissileAlerts.Value)
                 return;
+            if(SyntheticVoice.Is(recordedVoice)&&MultiplayerRadio.Active&&!MultiplayerRadio.Host)recordedVoice=null; // clients: captions only for synthetic lines
             if (_config == null || _client == null)
                 return;
             if(!GroundSpeechPlayback.IsValid(GroundSpeechPlayback.Capture(subjectId,text)))return;
