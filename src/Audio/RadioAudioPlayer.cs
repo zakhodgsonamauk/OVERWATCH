@@ -42,7 +42,7 @@ namespace Overwatch.Audio
         private bool _missileAlertsEnabled = true;
         private bool _forceCancel;
         private bool IndependentNets=>_config!=null&&_config.RadioNetsEnabled.Value&&_config.IndependentRadioNets.Value&&RadioNetPanel.Active;
-        private readonly float[] _netNextStart=new float[5];
+        private readonly float[] _netNextStart=new float[RadioNetPolicy.SlotCount];
 
         public void Initialize(Config config, GameObject host, ManualLogSource log)
         {

@@ -2,6 +2,9 @@ namespace Overwatch.Comms{
  // Stable IDs are separate from audio priority; Auto accommodates older callers.
  internal enum RadioNet{Auto=0,Command=1,Tactical=2,Air=3,Tower=4,Hq=5}
  internal static class RadioNetPolicy{
+  // One slot per RadioNet value (Auto..Hq). Size every per-net array with this, never a literal:
+  // a literal 5 missed Hq=5 and threw IndexOutOfRange every frame (game 2026-12-18).
+  internal const int SlotCount=(int)RadioNet.Hq+1;
   internal static RadioNet Step(RadioNet selected,int direction){
    int n=(int)selected;if(n<1||n>5)n=1;
    return (RadioNet)(1+(n-1+(direction<0?4:1))%5);
