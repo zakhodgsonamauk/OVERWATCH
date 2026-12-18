@@ -109,13 +109,17 @@ namespace Overwatch.Audio
                 return;
             if(SyntheticVoice.Is(recordedVoice)&&MultiplayerRadio.Active&&!MultiplayerRadio.Host)recordedVoice=null; // clients: captions only for synthetic lines
             if (_config == null || _client == null)
+            {
+                // No speech engine: the line is a caption at most, never audio.
+                if (type >= RadioEventType.ExternalCommand) Overwatch.Api.ApiHub.Completion.Dropped(text);
                 return;
+            }
             if(!GroundSpeechPlayback.IsValid(GroundSpeechPlayback.Capture(subjectId,text)))return;
             string sharedVoice=recordedVoice??(_config.VoicePoolEnabled.Value?VoicePoolPolicy.Select(role,type,text,subjectId):null);
             if((MpStationReply.Shared(role,type)||MultiplayerRadio.Active)&&sharedVoice==null)sharedVoice=VoiceForRole(role);
             if(!SyntheticVoice.Is(recordedVoice)&&!MultiplayerRadio.Outbound(role,type,text,displaySeconds,subjectId,sharedVoice,priority<0?RadioSpeechPriority.ForDispatch(type,0):priority))return;
             if(MultiplayerRadio.Host&&MultiplayerRadio.Public(role,type)&&RadioRuntime.RecognitionSnapshot!=null&&(!RadioRuntime.RecognitionSnapshot.Player.Valid||RadioRuntime.RecognitionSnapshot.Player.Destroyed||RadioRuntime.RecognitionSnapshot.Player.Ejected))return;
-            if(!RadioNetPanel.CanReceive(role,type,priority)){NuclearBroadcastPlayback.Cancelled(type,text);if(type==RadioEventType.GroundSupportHail)_log?.LogInfo("Support request filtered by selected net "+RadioNetPolicy.Name(RadioNetPanel.Selected)+": "+text);return;}
+            if(!RadioNetPanel.CanReceive(role,type,priority)){NuclearBroadcastPlayback.Cancelled(type,text);_log?.LogInfo(RadioNetPolicy.NotHeardLine(RadioNetPolicy.For(role,type),text));if(type>=RadioEventType.ExternalCommand)Overwatch.Api.ApiHub.Completion.Dropped(text);if(type==RadioEventType.GroundSupportHail)_log?.LogInfo("Support request filtered by selected net "+RadioNetPolicy.Name(RadioNetPanel.Selected)+": "+text);return;}
 
             // A support broadcast or direct ground exchange must never inherit an automatic
             // "copy" that was prepared for earlier traffic. Without this purge, the old reply
@@ -320,6 +324,7 @@ namespace Overwatch.Audio
             if (!missileAlerts && _missileAlertsEnabled) StopTransmissions(RadioEventType.MissileThreat);
             _missileAlertsEnabled = missileAlerts;
             _pipeline.Tick(_clock);
+            Overwatch.Api.ApiHub.Completion.Advance(_paused?0:_clock-_apiClock);_apiClock=_clock;
             MultiplayerRadio.TickRadioTimeline();
 
             if (_host == null || _paused){RefreshRadioCaptions();return;}
@@ -423,6 +428,7 @@ namespace Overwatch.Audio
 
         private void ShowSubtitleFallback(RadioRole role, string text, float displaySeconds)
         {
+            Overwatch.Api.ApiHub.Completion.Dropped(text); // speech synthesis failed: caption only
             if (_config != null && _config.SubtitlesEnabled.Value)
                 _subtitles.Message(role,text,_clock,displaySeconds,true);
         }
@@ -430,6 +436,7 @@ namespace Overwatch.Audio
         /// <summary>Radio time only advances while the game is unpaused. Paused sources report
         /// isPlaying=false, so cleanup/expiry/acknowledgement logic must freeze with them or the
         /// whole backlog silently drains during a pause.</summary>
+        private float _apiClock;
         private void UpdateClock()
         {
             int frame=Time.frameCount;
@@ -506,7 +513,8 @@ namespace Overwatch.Audio
                 _groundSupportPlaybackGate.MarkStarted(_clock);
             if(clip.GroundReceipt?.Observer!=true&&!clip.HoldingResponse&&SupportExchangePlaybackGate.IsControllerLead(clip.Type))_supportExchange.Started(clip.Text);
             TowerIncidentPlayback.Started(clip.Type);NuclearBroadcastPlayback.Started(clip.Type,clip.Text);
-            _log?.LogInfo($"Radio playback started [{clip.Role}/{clip.Type}] utc={System.DateTime.UtcNow:o} clock={_clock}: {clip.Text}");
+            _log?.LogInfo($"Radio playback started [{clip.Role}/{clip.Type}] utc={System.DateTime.UtcNow:o} clock={_clock} why={RadioNetPanel.Why(clip.Role,clip.Type,clip.Priority)}: {clip.Text}");
+            if(clip.Type>=RadioEventType.ExternalCommand)Overwatch.Api.ApiHub.Completion.Started(clip.Text);
             TowerReadbackExpectation readbackExpectation;
             bool requiresSpokenReadback = TryGetSpokenTowerReadback(clip, out readbackExpectation);
             string captionText=clip.CaptionText??clip.Text;
@@ -726,6 +734,7 @@ namespace Overwatch.Audio
         }
         private void StopAndDestroy(ActiveTransmission active,bool interrupted=true)
         {
+            if(active.Type>=RadioEventType.ExternalCommand)Overwatch.Api.ApiHub.Completion.Ended(active.Text,!interrupted);
             _subtitles.End(active.CaptionId,_clock,interrupted);
             RadioNetPanel.EndReceiving(active.ReceiveToken);
             AudioSource source = active.Source;

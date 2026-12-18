@@ -47,7 +47,7 @@ namespace Overwatch.Audio {
    if(current.Length>0)pages.Add(current.ToString());return pages.ToArray();
   }
   internal static int Words(string text)=>string.IsNullOrWhiteSpace(text)?0:text.Split(new[]{' '},StringSplitOptions.RemoveEmptyEntries).Length;
-  internal static string NetName(RadioNet net)=>net==RadioNet.Command?"COMMAND":net==RadioNet.Tactical?"TAC":net==RadioNet.Air?"AIR/AIR":net==RadioNet.Tower?"TOWER":"RADIO";
+  internal static string NetName(RadioNet net)=>net==RadioNet.Command?"COMMAND":net==RadioNet.Tactical?"TAC":net==RadioNet.Air?"AIR/AIR":net==RadioNet.Tower?"TOWER":net==RadioNet.Hq?"HQ":"RADIO";
   internal static bool Urgent(RadioEventType type,int priority)=>priority>=100||type==RadioEventType.TowerGoAround||type==RadioEventType.TowerNuclearPanic||type==RadioEventType.BrokenArrowCall||type==RadioEventType.NuclearMassLaunch||type==RadioEventType.NavalSinking;
  }
  internal sealed class RadioCaptionModel {

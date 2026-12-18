@@ -75,6 +75,7 @@ namespace Overwatch.Comms
         void DispatchCommand(Snapshot world,VoiceIntent intent,string text,string pilot,float now,bool namedTrack,int supportCount)
         {
             var context=new CommandContext{World=world,Intent=intent,Text=text,Pilot=pilot,Now=now,NamedTrack=namedTrack,SupportCount=supportCount};
+            ObserveAvailability(AvailabilityOf(intent,text),text);
             if(CommandRoutes.TryGetValue(intent.Kind,out var route)){route(this,context);return;}
             bool thanks=_config.RecordedRadioEnabled.Value&&_config.VoicePoolEnabled.Value&&intent.Station!=VoiceStation.Tower&&RecordedRadioPolicy.IsCourtesy(text);
             if(thanks&&RecordedRadioLibrary.Current.TryPick("overlord","thanks",VoiceSlots(pilot),out var recording))

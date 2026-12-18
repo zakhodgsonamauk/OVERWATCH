@@ -13,6 +13,25 @@ namespace Overwatch.Comms
         private readonly AreaMissionBoard _areaMissions = new AreaMissionBoard();
         private int _apiMissionInstance = int.MinValue;
         private bool _apiWired;
+        private readonly PlayerAvailabilityTracker _availability = new PlayerAvailabilityTracker();
+        private int _availabilityAircraft;
+
+        /// <summary>Tells the public event what the player said or did; raised once per change, on the main thread.</summary>
+        private void ObserveAvailability(AvailabilityEvent e, string text)
+        { if (_apiWired) _availability.Observe(_config.EffectivePlayerCallsign, e, text); }
+
+        private static AvailabilityEvent AvailabilityOf(VoiceIntent intent, string text)
+        {
+            if (PlayerAvailabilityPolicy.IsAvailableForTasking(text)) return AvailabilityEvent.AvailableForTasking;
+            switch (intent.Kind)
+            {
+                case VoiceIntentKind.DeclareWinchester: return AvailabilityEvent.Winchester;
+                case VoiceIntentKind.ReportReturnToBase: return AvailabilityEvent.ReturnToBase;
+                case VoiceIntentKind.CheckIn: case VoiceIntentKind.SetMissionRole: return AvailabilityEvent.CheckIn;
+                case VoiceIntentKind.ReportAirborne: return intent.Station == VoiceStation.Tower ? AvailabilityEvent.None : AvailabilityEvent.Takeoff;
+                default: return AvailabilityEvent.None;
+            }
+        }
 
         private void DrainApi(Snapshot snapshot)
         {
@@ -21,15 +40,21 @@ namespace Overwatch.Comms
                 _apiWired = true;
                 ApiHub.OnError = e => _log?.LogWarning("Plug-in handler failed: " + e.GetType().Name + ": " + e.Message);
                 ApiHub.ApplyConfigDefault(_config.ExternalTaskingAuthority.Value);
+                ApiHub.CallsignSource = () => _config.EffectivePlayerCallsign;
+                ApiHub.Completion.OnError = ApiHub.OnError;
+                _availability.Raise = ApiHub.RaiseAvailability;
                 _areaMissions.Say = text => QueueText(RadioRole.Awacs, RadioEventType.VoiceCommandResponse, text, _pilotNow,
                     VoiceResponsePriority, 7f, 0f, false, duplicateWindowSeconds: 0, bypassStartupHold: true);
             }
             ApiHub.Available = true;
             if (_apiMissionInstance != snapshot.MissionInstanceId)
             {
-                if (_apiMissionInstance != int.MinValue) _areaMissions.CancelAll("mission changed");
+                if (_apiMissionInstance != int.MinValue) { _areaMissions.CancelAll("mission changed"); ApiHub.Completion.DropAll(); }
                 _apiMissionInstance = snapshot.MissionInstanceId;
+                _availability.Reset();
             }
+            if (_availabilityAircraft != snapshot.Player.AircraftInstanceId) { _availabilityAircraft = snapshot.Player.AircraftInstanceId; _availability.ResetGround(); }
+            _availability.ObserveGrounded(_config.EffectivePlayerCallsign, snapshot.Player.Valid, snapshot.Player.Grounded, snapshot.Time);
             ApiHub.DrainSpeech(this);
             while (ApiHub.TryDequeueMission(out var request))
             {
@@ -44,7 +69,7 @@ namespace Overwatch.Comms
             float displaySeconds, string speaker)
         {
             RadioRole role = station == OverwatchStation.Awacs ? RadioRole.Awacs : station == OverwatchStation.Tower ? RadioRole.Tower : RadioRole.Game;
-            RadioEventType type = net == OverwatchNet.Tactical ? RadioEventType.ExternalTactical : net == OverwatchNet.Air ? RadioEventType.ExternalAir :
+            RadioEventType type = net == OverwatchNet.Hq ? RadioEventType.ExternalHq : net == OverwatchNet.Tactical ? RadioEventType.ExternalTactical : net == OverwatchNet.Air ? RadioEventType.ExternalAir :
                 net == OverwatchNet.Tower ? RadioEventType.ExternalTower : RadioEventType.ExternalCommand;
             string voice = SyntheticVoice.VoiceFor(string.IsNullOrWhiteSpace(speaker) ? station.ToString() : speaker);
             return QueueText(role, type, text, _pilotNow, directorPriority, displaySeconds, 0f, urgent, bypassStartupHold: true, recordedVoice: voice);
@@ -52,7 +77,7 @@ namespace Overwatch.Comms
 
         private static OverwatchNet ApiNet(RadioNet net)
         {
-            return net == RadioNet.Tactical ? OverwatchNet.Tactical : net == RadioNet.Air ? OverwatchNet.Air : net == RadioNet.Tower ? OverwatchNet.Tower : OverwatchNet.Command;
+            return net == RadioNet.Tactical ? OverwatchNet.Tactical : net == RadioNet.Air ? OverwatchNet.Air : net == RadioNet.Tower ? OverwatchNet.Tower : net == RadioNet.Hq ? OverwatchNet.Hq : OverwatchNet.Command;
         }
 
         private OverwatchTranscript ApiTranscript(string text, RadioNet net, VoiceStation station, float time)

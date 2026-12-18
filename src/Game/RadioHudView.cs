@@ -10,8 +10,8 @@ namespace Overwatch.Game {
    internal string Prefix,Channel,State,Speaker,Level;
    internal bool Selected,Receiving;
   }
-  static readonly RadioNet[] Nets={RadioNet.Command,RadioNet.Tactical,RadioNet.Air,RadioNet.Tower};
-  internal static string Name(RadioNet net)=>net==RadioNet.Command?"COMMAND":net==RadioNet.Tactical?"TAC":net==RadioNet.Air?"AIR/AIR":net==RadioNet.Tower?"TOWER":"RADIO";
+  static readonly RadioNet[] Nets={RadioNet.Command,RadioNet.Tactical,RadioNet.Air,RadioNet.Tower,RadioNet.Hq};
+  internal static string Name(RadioNet net)=>net==RadioNet.Command?"COMMAND":net==RadioNet.Tactical?"TAC":net==RadioNet.Air?"AIR/AIR":net==RadioNet.Tower?"TOWER":net==RadioNet.Hq?"HQ":"RADIO";
   internal static string Clean(string value,int limit=25){
    string text=(value??"").Replace("<","").Replace(">","").Replace('\n',' ').Replace('\r',' ').ToUpperInvariant();
    return text.Length>limit?text.Substring(0,Math.Max(0,limit-3))+"...":text;

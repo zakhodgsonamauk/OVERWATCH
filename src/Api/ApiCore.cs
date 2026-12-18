@@ -9,8 +9,9 @@ namespace Overwatch.Api
     {
         internal readonly OverwatchStation Station; internal readonly OverwatchNet Net;
         internal readonly string Text, Speaker; internal readonly OverwatchPriority Priority;
-        internal SpeakRequest(OverwatchStation station, OverwatchNet net, string text, OverwatchPriority priority, string speaker)
-        { Station = station; Net = net; Text = text; Priority = priority; Speaker = speaker; }
+        internal readonly Action<bool> OnDone;
+        internal SpeakRequest(OverwatchStation station, OverwatchNet net, string text, OverwatchPriority priority, string speaker, Action<bool> onDone = null)
+        { Station = station; Net = net; Text = text; Priority = priority; Speaker = speaker; OnDone = onDone; }
     }
 
     internal struct MissionRequest
@@ -62,6 +63,8 @@ namespace Overwatch.Api
             if (voices == null || voices.Count == 0) return null;
             return voices[(int)(Fnv1a32((callsign ?? "").ToUpperInvariant()) % (uint)voices.Count)];
         }
+        /// <summary>The callsign to report, or null when it is empty.</summary>
+        internal static string Callsign(string value) { return string.IsNullOrWhiteSpace(value) ? null : value.Trim(); }
         internal static List<string> ParseList(string csv)
         {
             var list = new List<string>();
@@ -102,12 +105,19 @@ namespace Overwatch.Api
         static int _nextMission;
         internal const int MaxQueued = 64;
         internal static Action<Exception> OnError;
+        /// <summary>Completion of API lines (onDone); main thread only.</summary>
+        internal static readonly SpeakCompletion Completion = new SpeakCompletion();
+        internal static Action<string, bool, string> AvailabilityChanged;
+        /// <summary>Set by the director once a mission runs; null (so PlayerCallsign is null) before that.</summary>
+        internal static volatile Func<string> CallsignSource;
 
         internal static bool ExternalAuthority { get { return _external; } }
         internal static void SetExternalAuthority(bool on) { _external = on; _externalSet = true; }
         /// <summary>Config default applies only until a caller sets the switch.</summary>
         internal static void ApplyConfigDefault(bool on) { if (!_externalSet) _external = on; }
 
+        internal static void RaiseAvailability(string callsign, bool available, string reason)
+        { try { AvailabilityChanged?.Invoke(callsign, available, reason); } catch (Exception e) { OnError?.Invoke(e); } }
         internal static bool EnqueueSpeak(SpeakRequest r)
         {
             if (!Available || string.IsNullOrWhiteSpace(r.Text) || Speech.Count >= MaxQueued) return false;
@@ -132,7 +142,10 @@ namespace Overwatch.Api
             while (Speech.TryDequeue(out var r))
             {
                 int p = ApiMap.DirectorPriority(r.Priority);
+                // Register first: the sink may start the line at once. A refusal means it will never play.
+                Completion.Register(r.Text, r.OnDone);
                 if (sink.Speak(r.Station, r.Net, r.Text, p, ApiMap.IsUrgent(r.Priority), ApiMap.DisplaySeconds(r.Text), r.Speaker)) accepted++;
+                else if (r.OnDone != null) Completion.Dropped(r.Text);
             }
             return accepted;
         }
@@ -142,6 +155,7 @@ namespace Overwatch.Api
         internal static void Reset() // tests and mission end
         {
             while (Speech.TryDequeue(out _)) { } while (Missions.TryDequeue(out _)) { }
+            Completion.DropAll(); AvailabilityChanged = null;
             Heard = null; Unmatched = null; TargetAssigned = null; Completed = null; Cancelled = null;
         }
         internal static void Safe<T>(Action<T> a, T v) { try { if (a != null) a(v); } catch (Exception e) { OnError?.Invoke(e); } }

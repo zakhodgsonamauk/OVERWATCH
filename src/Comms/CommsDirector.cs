@@ -1422,7 +1422,7 @@ private void ClearCombatTaskSelection() { ClearMissionCas(); _missionTask.Clear(
             item.ExpiresAt=item.AvailableAt+System.Math.Max(15,item.DisplaySeconds+10);
             item.BypassStartupHold=bypassStartupHold;item.ReducedRoutine=routine;
             bool held=role==RadioRole.Awacs&&!bypassStartupHold&&_startupGate.ShouldHoldAwacs(now,urgent);
-            if(urgent)_queue.RemoveAll(old=>old.Priority<priority&&(!separate||old.Channel==net));
+            if(urgent)_queue.RemoveAll(old=>{bool replaced=old.Priority<priority&&(!separate||old.Channel==net);if(replaced&&old.Type>=RadioEventType.ExternalCommand)Overwatch.Api.ApiHub.Completion.Dropped(old.Text);return replaced;});
             if(held)_startupGate.HoldAwacs(item);
             else if(!_queue.Add(item))return false;
             // Admission, rather than a failed attempt, consumes a cooldown/history entry.

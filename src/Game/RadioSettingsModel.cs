@@ -28,6 +28,8 @@ namespace Overwatch.Game {
             Add("Audio","Monitor Tactical",c.RadioTacticalMonitor);
             Add("Audio","Monitor Air-to-Air",c.RadioAirMonitor);
             Add("Audio","Monitor Tower",c.RadioTowerMonitor);
+            Add("Audio","Monitor HQ",c.RadioHqMonitor);
+            Add("Audio","Urgent HQ always heard",c.RadioHqUrgentAlwaysHeard,"Hear Urgent HQ lines even while HQ is not monitored.");
             Add("Voice & controls","Voice commands",c.VoiceCommandsEnabled);
             Add("Voice & controls","Digital radio menu",c.QuickRadioEnabled);
             Add("Voice & controls","Open radio menu",c.QuickRadioOpen,binding:true);

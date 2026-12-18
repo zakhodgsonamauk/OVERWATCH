@@ -7,7 +7,7 @@ namespace Overwatch.Api
     public enum OverwatchStation { Awacs, Tower, Command, Ground }
 
     /// <summary>Radio net a line is transmitted on. Only listeners on that net hear it, under the normal reception model.</summary>
-    public enum OverwatchNet { Command, Tactical, Air, Tower }
+    public enum OverwatchNet { Command, Tactical, Air, Tower, Hq }
 
     /// <summary>Queue priority of a spoken line. Urgent goes ahead of everything else queued on its net.</summary>
     public enum OverwatchPriority { Routine, Normal, High, Urgent }
@@ -82,6 +82,34 @@ namespace Overwatch.Api
         {
             return ApiHub.EnqueueSpeak(new SpeakRequest(station, net, text, priority, speakerCallsign));
         }
+
+        /// <summary>
+        /// Same as <see cref="Speak(OverwatchStation, OverwatchNet, string, OverwatchPriority, string)"/>, and tells the
+        /// caller what became of the line. <paramref name="onDone"/> gets true when the line has been played to the end,
+        /// and false when it was dropped (replaced in the queue, congestion), was not audible on the player's tuning,
+        /// was shown as a caption only, was cut off, or speech synthesis failed. It is called exactly once, on the game's
+        /// main thread, and not at all when this method returns false.
+        /// </summary>
+        public static bool Speak(OverwatchStation station, OverwatchNet net, string text, OverwatchPriority priority,
+            string speakerCallsign, Action<bool> onDone)
+        {
+            return ApiHub.EnqueueSpeak(new SpeakRequest(station, net, text, priority, speakerCallsign, onDone));
+        }
+
+        /// <summary>
+        /// The local player's radio callsign as OVERWATCH uses it in its replies (for example "Falcon 1-1"),
+        /// or null before it is known.
+        /// </summary>
+        public static string PlayerCallsign => ApiMap.Callsign(ApiHub.CallsignSource?.Invoke());
+
+        /// <summary>
+        /// Raised on the main thread when OVERWATCH understands the player going unavailable (Winchester, bingo, return to
+        /// base, landing) or available again (check-in, "available for tasking", taking off). Arguments: callsign,
+        /// available, reason (a short kind such as "winchester", "bingo", "rtb", "landed", "checkin", "available",
+        /// "takeoff"). Raised once per change; the player counts as available until the first report.
+        /// </summary>
+        public static event Action<string, bool, string> PlayerAvailabilityChanged
+        { add { ApiHub.AvailabilityChanged += value; } remove { ApiHub.AvailabilityChanged -= value; } }
 
         /// <summary>
         /// Puts an area mission on the TASK board. AWACS assigns individual detected tracks of the right kind inside the

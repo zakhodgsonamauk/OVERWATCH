@@ -12,12 +12,12 @@ namespace Overwatch.Game {
    internal readonly List<string> Details=new List<string>(3);
    internal int DetailRows=>Math.Max(1,(Details.Count+1)/2);
   }
-  static readonly RadioNet[] Nets={RadioNet.Command,RadioNet.Tactical,RadioNet.Air,RadioNet.Tower};
-  static string Short(RadioNet n)=>n==RadioNet.Command?"CMD":n==RadioNet.Tactical?"TAC":n==RadioNet.Air?"AIR":"TWR";
+  static readonly RadioNet[] Nets={RadioNet.Command,RadioNet.Tactical,RadioNet.Air,RadioNet.Tower,RadioNet.Hq};
+  static string Short(RadioNet n)=>n==RadioNet.Command?"CMD":n==RadioNet.Tactical?"TAC":n==RadioNet.Air?"AIR":n==RadioNet.Hq?"HQ":"TWR";
   internal static View Build(RadioReceiveActivity activity,RadioNet selected,RadioNet transmit,bool transmitting,bool priority,Func<RadioNet,bool> monitored,float now){
    int count=activity.ActiveNets(now);var focus=activity.ForNet(selected,now);
    if(focus==null)foreach(var net in Nets){var entry=activity.ForNet(net,now);if(entry!=null&&(focus==null||entry.Token>focus.Token))focus=entry;}
-   var view=new View{Title=((int)selected).ToString("00")+"  "+RadioHudView.Name(selected),Badge=transmitting?"TX":count>0?"RX "+count:"STBY",Priority=priority?"PRI ON":"PRI OFF",Chips=new Chip[4],
+   var view=new View{Title=((int)selected).ToString("00")+"  "+RadioHudView.Name(selected),Badge=transmitting?"TX":count>0?"RX "+count:"STBY",Priority=priority?"PRI ON":"PRI OFF",Chips=new Chip[5],
     Speech=transmitting?"TX  YOU":focus==null?"STANDBY":"RX  "+RadioHudView.Clean(focus.Speaker),Context=transmitting?RadioHudView.Name(transmit)+" NET":focus==null?"":RadioHudView.Name(focus.Net)+" NET"};
    if(selected==RadioNet.Tower&&TowerControlWorld.Available&&focus==null&&!transmitting){view.Speech=RadioHudView.Clean(RadioNetPanel.TowerDisplay,32);view.Context=TowerControlWorld.Current?.Approach==true?"APPROACH CONTROL":"LOCAL CONTROL";}
    view.FocusMonitored=!transmitting&&focus!=null&&focus.Net!=selected;

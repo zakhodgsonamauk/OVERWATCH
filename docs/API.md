@@ -17,7 +17,7 @@ Queues one line through OVERWATCH's own queue: its caption, priority rules, radi
 | Enum | Values |
 |---|---|
 | `OverwatchStation` | `Awacs`, `Tower`, `Command`, `Ground` |
-| `OverwatchNet` | `Command`, `Tactical`, `Air`, `Tower` |
+| `OverwatchNet` | `Command`, `Tactical`, `Air`, `Tower`, `Hq` |
 | `OverwatchPriority` | `Routine` < `Normal` < `High` < `Urgent` |
 
 - The line is heard only by listeners tuned to that net (including monitoring), like any other line on it.
@@ -27,6 +27,60 @@ Queues one line through OVERWATCH's own queue: its caption, priority rules, radi
 - Returns `false` if the text is empty or OVERWATCH is not in a mission. `true` means accepted for queuing; duplicates
   within a minute and congestion rules can still drop it, as for any radio line.
 - `speakerCallsign` picks the synthetic voice (below); `null` uses the station name. Put the callsign in `text` if it should be heard.
+
+### HQ net
+
+`OverwatchNet.Hq` is a fifth radio net for command-centre traffic from other plug-ins. It sits in the channel cycle (next and
+previous), on the radio HUD, compact view and net panel, and has its own monitor toggle (the existing "monitor selected
+channel" key while HQ is tuned).
+
+- Heard when HQ is the selected channel, or while it is monitored. Config `[RadioChannels] MonitorHq` (default `true`).
+- An `Urgent` HQ line is also heard while HQ is neither selected nor monitored, unless `[RadioChannels] HqUrgentAlwaysHeard`
+  is set to `false` (default `true`). No other net's rules change.
+
+### Knowing what happened to a line
+
+```csharp
+bool OverwatchApi.Speak(OverwatchStation station, OverwatchNet net, string text, OverwatchPriority priority,
+                        string speakerCallsign, Action<bool> onDone);
+```
+
+Same as `Speak`, plus `onDone`:
+
+- `onDone(true)`: the line was played to the end.
+- `onDone(false)`: the line was dropped (replaced in the queue, congestion, duplicate), was not audible on the player's tuning,
+  was shown as a caption only, was cut off, or speech synthesis failed. A line that has neither started nor ended within 30
+  seconds counts as dropped.
+- Called exactly once, on the game's main thread. Not called at all when `Speak` itself returns `false`.
+- The overload without `onDone` is unchanged.
+
+### The player's callsign
+
+`string OverwatchApi.PlayerCallsign` is the local player's radio callsign as OVERWATCH uses it in its replies (for example
+`Falcon 1-1`), or `null` before a mission is running.
+
+### Player availability
+
+```csharp
+event Action<string, bool, string> OverwatchApi.PlayerAvailabilityChanged; // callsign, available, reason
+```
+
+Raised on the main thread when OVERWATCH understands that the player can no longer take tasks, or can again.
+
+| Becomes | Reason | When |
+|---|---|---|
+| unavailable | `winchester`, `bingo`, `rtb` | the player reports Winchester, bingo fuel, or returning to base |
+| unavailable | `landed` | the player has been on the ground for 3 seconds |
+| available | `checkin`, `available`, `takeoff` | the player checks in or asks for a role, says "available for tasking", or reports airborne or has been airborne for 3 seconds |
+
+Once per change: the player counts as available at the start of a mission, so a check-in while already available raises
+nothing, and a second "returning to base" while already unavailable raises nothing.
+
+### Radio log
+
+Each line OVERWATCH plays logs `Radio playback started [...] ... why=<selected|monitored|urgent|direct|player|system>`.
+A line dropped because its net is neither tuned nor monitored logs one
+`Radio not heard (<net> not tuned or monitored): <first 60 characters>`.
 
 ## Voice for lines without a recording
 

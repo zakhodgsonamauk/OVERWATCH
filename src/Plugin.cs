@@ -412,7 +412,7 @@ namespace Overwatch
 
         public readonly ConfigEntry<bool> SingleRadioChannel,IndependentRadioNets;
 
-        public readonly ConfigEntry<bool> RadioNetsEnabled,RadioCommandMonitor,RadioNetDisplay,RadioTacticalMonitor,RadioAirMonitor,RadioFullCommandMonitor,RadioTowerMonitor;
+        public readonly ConfigEntry<bool> RadioNetsEnabled,RadioCommandMonitor,RadioNetDisplay,RadioTacticalMonitor,RadioAirMonitor,RadioFullCommandMonitor,RadioTowerMonitor,RadioHqMonitor,RadioHqUrgentAlwaysHeard;
 
         public readonly ConfigEntry<KeyboardShortcut> RadioChannelNext,RadioChannelPrevious,RadioMonitorCommandToggle,RadioMonitorSelectedToggle;
 
@@ -797,6 +797,10 @@ namespace Overwatch
             RadioFullCommandMonitor = f.Bind("RadioChannels", "MonitorFullCommand", false, "Monitor the full Command net after retuning. Distinct from priority Command broadcasts; explicit full monitoring includes ordinary help calls.");
 
             RadioTowerMonitor = f.Bind("RadioChannels", "MonitorTower", false, "Monitor the Tower net after retuning. Radio infrastructure and station-range behavior remain separate work.");
+
+            RadioHqMonitor = f.Bind("RadioChannels", "MonitorHq", true, "Monitor the HQ net (command-centre traffic sent by other mods) after retuning. Turn off to hear HQ only while it is the selected channel.");
+
+            RadioHqUrgentAlwaysHeard = f.Bind("RadioChannels", "HqUrgentAlwaysHeard", true, "Hear an Urgent HQ line (for example a nuclear warning or a lost base) even while HQ is not monitored. Turn off to mute HQ completely when it is neither selected nor monitored.");
 
             RadioPanelExpanded = f.Bind("RadioChannels", "ExpandedReceiverList", false, "Show an additional live speaker and volume row for each receiving channel. Compact mode keeps the original panel size. This adds no controls or key bindings.");
 
