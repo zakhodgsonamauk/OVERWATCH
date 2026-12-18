@@ -61,7 +61,7 @@ namespace Overwatch.Tests
         internal void Add(int id, OverwatchMissionRole role, float cx, float cz, float radius, uint preferred = 0, float timeout = 1200f, float now = 0f)
         {
             Board.Add(new MissionRequest { Id = id, Role = role, Centre = new GPos(cx, 0, cz), Radius = radius, Preferred = preferred,
-                Issuer = "Marshal", Reason = "test", TimeoutSeconds = timeout }, now);
+                Issuer = "Sabre", Reason = "test", TimeoutSeconds = timeout }, now);
         }
         internal void Tick(Snapshot s) { Board.Tick(s, "Falcon one-one", "Overwatch"); }
     }

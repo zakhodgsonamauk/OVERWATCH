@@ -17,12 +17,12 @@ namespace Overwatch.Tests
         public void Speak_reaches_the_sink_with_station_net_text_priority_and_display_time()
         {
             var sink = new FakeSink();
-            Assert.True(OverwatchApi.Speak(OverwatchStation.Command, OverwatchNet.Tactical, "Falcon one-one, Marshal: SEAD at Hotel five eight, push now", OverwatchPriority.High, "Marshal"));
+            Assert.True(OverwatchApi.Speak(OverwatchStation.Command, OverwatchNet.Tactical, "Falcon one-one, Sabre: SEAD at Hotel five eight, push now", OverwatchPriority.High, "Sabre"));
             Assert.Equal(1, ApiHub.DrainSpeech(sink));
             var line = Assert.Single(sink.Lines);
             Assert.Equal(OverwatchStation.Command, line.Station);
             Assert.Equal(OverwatchNet.Tactical, line.Net);
-            Assert.Equal("Marshal", line.Speaker);
+            Assert.Equal("Sabre", line.Speaker);
             Assert.Equal(ApiMap.DirectorPriority(OverwatchPriority.High), line.Priority);
             Assert.False(line.Urgent);
             Assert.InRange(line.Display, 4f, 14f);
@@ -109,16 +109,16 @@ namespace Overwatch.Tests
         [Fact]
         public void Voice_for_a_callsign_is_stable_and_case_insensitive()
         {
-            string first = ApiMap.PickVoice("Marshal", Voices);
-            for (int i = 0; i < 5; i++) Assert.Equal(first, ApiMap.PickVoice("Marshal", Voices));
-            Assert.Equal(first, ApiMap.PickVoice("MARSHAL", Voices));
-            Assert.Equal(first, ApiMap.PickVoice("marshal", Voices));
+            string first = ApiMap.PickVoice("Sabre", Voices);
+            for (int i = 0; i < 5; i++) Assert.Equal(first, ApiMap.PickVoice("Sabre", Voices));
+            Assert.Equal(first, ApiMap.PickVoice("SABRE", Voices));
+            Assert.Equal(first, ApiMap.PickVoice("sabre", Voices));
         }
 
         [Fact]
         public void Voice_index_is_hash_modulo_count()
         {
-            foreach (string callsign in new[] { "Marshal", "Falcon", "Hammer", "Overwatch", "Tower" })
+            foreach (string callsign in new[] { "Sabre", "Falcon", "Hammer", "Overwatch", "Tower" })
                 Assert.Equal(Voices[(int)(ApiMap.Fnv1a32(callsign.ToUpperInvariant()) % 3u)], ApiMap.PickVoice(callsign, Voices));
         }
 
@@ -131,7 +131,7 @@ namespace Overwatch.Tests
         }
 
         [Fact]
-        public void No_voices_gives_null() { Assert.Null(ApiMap.PickVoice("Marshal", new string[0])); Assert.Null(ApiMap.PickVoice("Marshal", null)); }
+        public void No_voices_gives_null() { Assert.Null(ApiMap.PickVoice("Sabre", new string[0])); Assert.Null(ApiMap.PickVoice("Sabre", null)); }
 
         [Fact]
         public void Voice_list_config_parses_commas_and_blanks()
@@ -145,7 +145,7 @@ namespace Overwatch.Tests
     public class TranscriptTests
     {
         public TranscriptTests() { ApiHub.Reset(); }
-        static OverwatchTranscript T(string text = "Marshal, sitrep") => new OverwatchTranscript { Text = text, Net = OverwatchNet.Command, Station = OverwatchStation.Command, AddressedTo = "Marshal" };
+        static OverwatchTranscript T(string text = "Sabre, sitrep") => new OverwatchTranscript { Text = text, Net = OverwatchNet.Command, Station = OverwatchStation.Command, AddressedTo = "Sabre" };
 
         [Fact]
         public void No_subscriber_means_unhandled_for_both_hooks()

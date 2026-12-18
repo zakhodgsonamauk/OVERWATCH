@@ -187,11 +187,11 @@ namespace Overwatch.Tests
         public void Add_through_the_public_api_allocates_ids_and_queues_for_the_director()
         {
             ApiHub.Reset(); ApiHub.Available = true;
-            int a = OverwatchApi.AddAreaMission(OverwatchMissionRole.Sead, new Overwatch.Game.GPos(0, 0, Cz), 4000, 0, "Marshal", "SAM belt");
-            int b = OverwatchApi.AddAreaMission(OverwatchMissionRole.Cas, new Overwatch.Game.GPos(0, 0, Cz), 0, 0, "Marshal", "bad radius");
+            int a = OverwatchApi.AddAreaMission(OverwatchMissionRole.Sead, new Overwatch.Game.GPos(0, 0, Cz), 4000, 0, "Sabre", "SAM belt");
+            int b = OverwatchApi.AddAreaMission(OverwatchMissionRole.Cas, new Overwatch.Game.GPos(0, 0, Cz), 0, 0, "Sabre", "bad radius");
             Assert.True(a > 0); Assert.Equal(0, b);
             Assert.True(ApiHub.TryDequeueMission(out var r));
-            Assert.Equal(a, r.Id); Assert.Equal(OverwatchMissionRole.Sead, r.Role); Assert.Equal("Marshal", r.Issuer);
+            Assert.Equal(a, r.Id); Assert.Equal(OverwatchMissionRole.Sead, r.Role); Assert.Equal("Sabre", r.Issuer);
             Assert.True(OverwatchApi.RemoveMission(a));
             Assert.True(ApiHub.TryDequeueMission(out var rm)); Assert.True(rm.Remove); Assert.Equal(a, rm.Id);
             Assert.False(OverwatchApi.RemoveMission(9999));
