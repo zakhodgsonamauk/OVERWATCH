@@ -63,6 +63,7 @@ namespace Overwatch.Audio
                 CasComponentLibrary.Current=new CasComponentLibrary();
                 log.LogWarning("Recorded CAS bank unavailable; retaining existing voices: "+error.Message);
             }
+            SyntheticVoice.Configure(config, log);
             _client = new RecordedAudioProvider(config);
             _sidecar = new SidecarSupervisor(config, log);
             _effect = new RadioEffectProcessor(config);
@@ -111,7 +112,7 @@ namespace Overwatch.Audio
             if(!GroundSpeechPlayback.IsValid(GroundSpeechPlayback.Capture(subjectId,text)))return;
             string sharedVoice=recordedVoice??(_config.VoicePoolEnabled.Value?VoicePoolPolicy.Select(role,type,text,subjectId):null);
             if((MpStationReply.Shared(role,type)||MultiplayerRadio.Active)&&sharedVoice==null)sharedVoice=VoiceForRole(role);
-            if(!MultiplayerRadio.Outbound(role,type,text,displaySeconds,subjectId,sharedVoice,priority<0?RadioSpeechPriority.ForDispatch(type,0):priority))return;
+            if(!SyntheticVoice.Is(recordedVoice)&&!MultiplayerRadio.Outbound(role,type,text,displaySeconds,subjectId,sharedVoice,priority<0?RadioSpeechPriority.ForDispatch(type,0):priority))return;
             if(MultiplayerRadio.Host&&MultiplayerRadio.Public(role,type)&&RadioRuntime.RecognitionSnapshot!=null&&(!RadioRuntime.RecognitionSnapshot.Player.Valid||RadioRuntime.RecognitionSnapshot.Player.Destroyed||RadioRuntime.RecognitionSnapshot.Player.Ejected))return;
             if(!RadioNetPanel.CanReceive(role,type,priority)){NuclearBroadcastPlayback.Cancelled(type,text);if(type==RadioEventType.GroundSupportHail)_log?.LogInfo("Support request filtered by selected net "+RadioNetPolicy.Name(RadioNetPanel.Selected)+": "+text);return;}
 

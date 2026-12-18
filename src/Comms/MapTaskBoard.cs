@@ -72,7 +72,8 @@ namespace Overwatch.Comms
                     Title = MissionTaskCoordinator.Name(_missionTask.Role).ToUpperInvariant(), Description = _missionTask.Label,
                     Position = _missionTask.Position, HasPosition = MapTaskBoardPolicy.Finite(_missionTask.Position), Assigned = true, Priority = 1 });
             AppendResupplyTasks(s,board.Rows);
-            AppendMissionOpportunities(s, board.Rows);
+            AppendAreaMissionRows(board.Rows);
+            if (!Overwatch.Api.ApiHub.ExternalAuthority) AppendMissionOpportunities(s, board.Rows);
             foreach (var row in board.Rows)
             {
                 row.Title = MapTaskBoardPolicy.Clean(row.Title, 72); row.Callsign = MapTaskBoardPolicy.Clean(row.Callsign, 48);

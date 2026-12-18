@@ -79,7 +79,7 @@ namespace Overwatch.Comms
             bool thanks=_config.RecordedRadioEnabled.Value&&_config.VoicePoolEnabled.Value&&intent.Station!=VoiceStation.Tower&&RecordedRadioPolicy.IsCourtesy(text);
             if(thanks&&RecordedRadioLibrary.Current.TryPick("overlord","thanks",VoiceSlots(pilot),out var recording))
                 QueueText(RadioRole.Awacs,RadioEventType.VoiceCommandResponse,recording.Text,now,VoiceResponsePriority,4,0,false,bypassStartupHold:true,recordedVoice:Audio.VoicePoolPolicy.Prefix+recording.Voice);
-            else CommandReply(context,"say_again");
+            else if(!ApiUnmatched(text,intent.Station==VoiceStation.Tower?RadioNet.Tower:RadioNet.Command,intent.Station,now))CommandReply(context,"say_again");
         }
         bool ValidateRadioDiscipline(VoiceIntent intent,string text,string pilot,bool casual,float now)
         {

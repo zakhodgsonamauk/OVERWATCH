@@ -9,6 +9,7 @@ namespace Overwatch.Audio
         { return System.Math.Max(Of(type),System.Math.Min(4,priority)); }
         internal static int ForDispatch(RadioEventType type,int directorPriority)
         {
+            if(type>=RadioEventType.ExternalCommand)return Overwatch.Api.ApiMap.SpeechRank(directorPriority);
             if(FriendlyFireTypes.Speech(type))return directorPriority>=90?4:3;
             if(type==RadioEventType.GroundSupportHail||type==RadioEventType.GroundSupportLead)
                 return directorPriority>=90?4:directorPriority>=70?3:2;

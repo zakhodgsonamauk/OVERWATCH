@@ -26,10 +26,10 @@ namespace Overwatch.Comms
         internal void Clear(){Active=false;TargetId=KeyId=0;Label=null;TargetIds.Clear();_destroyed.Clear();}
         private static UnitLifecycleInfo Unit(Snapshot s,uint id)
         {foreach(var u in s.UnitLifecycles)if(u.Id==id)return u;return default(UnitLifecycleInfo);}
-        internal bool TryAssign(Snapshot s,FlightMissionRole role,string pilot,string station,out string reply,uint exactTarget=0,IEnumerable<uint> exactTargets=null)
+        internal bool TryAssign(Snapshot s,FlightMissionRole role,string pilot,string station,out string reply,uint exactTarget=0,IEnumerable<uint> exactTargets=null,Func<GPos,bool> area=null)
         {
             var candidate = new MissionTaskCoordinator();
-            if (!candidate.TrySelect(s, role, pilot, station, out reply, exactTarget, exactTargets))
+            if (!candidate.TrySelect(s, role, pilot, station, out reply, exactTarget, exactTargets, area))
             { FailureReason = candidate.FailureReason; return false; }
             if (exactTargets != null && !new HashSet<uint>(candidate.TargetIds).SetEquals(exactTargets))
             { FailureReason = "One or more requested targets are no longer available."; reply = null; return false; }
@@ -39,7 +39,7 @@ namespace Overwatch.Comms
             Role = candidate.Role; _seenAt = candidate._seenAt; FailureReason = null;
             return true;
         }
-        private bool TrySelect(Snapshot s,FlightMissionRole role,string pilot,string station,out string reply,uint exactTarget,IEnumerable<uint> exactTargets)
+        private bool TrySelect(Snapshot s,FlightMissionRole role,string pilot,string station,out string reply,uint exactTarget,IEnumerable<uint> exactTargets,Func<GPos,bool> area=null)
         {
             Clear();reply=null;Role=role;FailureReason="No currently observed enemy target matches that role within eighty kilometers.";
             if(role==FlightMissionRole.None)return false;
@@ -48,13 +48,14 @@ namespace Overwatch.Comms
             {
                 if(exactTarget!=0&&c.Id!=exactTarget)continue;
                 if(c.Id==0||!c.Observed||c.IsMissile)continue;
+                if(area!=null&&!area(c.Position))continue;
                 var u=Unit(s,c.Id);if(u.Id!=c.Id||u.Disabled||u.IsFriendly)continue;
                 bool eligible=role==FlightMissionRole.Cap ? c.IsAircraft :
                     role==FlightMissionRole.MaritimeStrike ? u.IsShip :
                     role==FlightMissionRole.Sead ? !c.IsAircraft && c.IsAirDefense :
                     role==FlightMissionRole.Cas ? u.IsGroundVehicle : !c.IsAircraft && (u.IsGroundVehicle||u.IsBuilding||u.IsShip);
                 if(!eligible)continue;
-                float distance=GPos.Distance2D(s.Player.Position,c.Position);if(distance>80000f)continue;
+                float distance=GPos.Distance2D(s.Player.Position,c.Position);if(distance>80000f&&area==null)continue;
                 float score=distance;
                 if(role==FlightMissionRole.Cas)
                 {
@@ -72,8 +73,9 @@ namespace Overwatch.Comms
                 {
                     if(exactTarget!=0&&emitter.Id!=exactTarget)continue;
                     var u=Unit(s,emitter.Id);if(emitter.Id==0||u.Id!=emitter.Id||u.Disabled||u.IsFriendly||u.IsMissile||u.IsAircraft)continue;
+                    if(area!=null&&!area(emitter.Position))continue;
                     float distance=GPos.Distance2D(s.Player.Position,emitter.Position);
-                    if(distance<best&&distance<=80000f){best=distance;chosen=new ContactInfo{Id=emitter.Id,Position=emitter.Position,DisplayName=emitter.DisplayName,Observed=true};}
+                    if(distance<best&&(distance<=80000f||area!=null)){best=distance;chosen=new ContactInfo{Id=emitter.Id,Position=emitter.Position,DisplayName=emitter.DisplayName,Observed=true};}
                 }
             }
             if(float.IsPositiveInfinity(best))return false;

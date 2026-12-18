@@ -63,6 +63,7 @@ namespace Overwatch.Speech
         }
         ClipData Resolve(string voice,string text,bool holdingAllowed)
         {
+            if(Audio.SyntheticVoice.Is(voice))return Audio.SyntheticVoice.Render(voice,text);
             if(Audio.TerminalRadioBurst.IsCameoVoice(voice))return Audio.TerminalRadioBurst.CameoClip(voice==Audio.TerminalRadioBurst.PapiCameoVoice);
             var special=Audio.EasterEggAudio.FinalForVoice(voice);
             if(special!=null)

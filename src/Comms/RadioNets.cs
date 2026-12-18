@@ -8,6 +8,7 @@ namespace Overwatch.Comms{
   }
   internal static string Name(RadioNet net){switch(net){case RadioNet.Command:return "COMMAND";case RadioNet.Tactical:return "TACTICAL";case RadioNet.Air:return "AIR TO AIR";case RadioNet.Tower:return "LOCAL TOWER";default:return "AUTO";}}
   internal static RadioNet For(RadioRole role,RadioEventType type){
+   if(type>=RadioEventType.ExternalCommand)return type==RadioEventType.ExternalTactical?RadioNet.Tactical:type==RadioEventType.ExternalAir?RadioNet.Air:type==RadioEventType.ExternalTower?RadioNet.Tower:RadioNet.Command;
    if(FriendlyFireTypes.Speech(type))return RadioNet.Command;
    if(type==RadioEventType.TowerNuclearPanic)return RadioNet.Command;
    if(type==RadioEventType.TowerLossCheck)return RadioNet.Tower;

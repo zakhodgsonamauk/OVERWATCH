@@ -80,7 +80,8 @@ namespace Overwatch.Comms
         NavalSupportAcknowledged,
         FriendlyFireEvidence,FriendlyFireGround,FriendlyFireAir,FriendlyFireNaval,FriendlyFireTower,FriendlyFireControl,FriendlyFireCommand,
         TowerSectorHandoff,
-        EasterEggIntro,EasterEggLossBurst,EasterEggFinalCall
+        EasterEggIntro,EasterEggLossBurst,EasterEggFinalCall,
+        ExternalCommand,ExternalTactical,ExternalAir,ExternalTower
     }
 
     internal static class RadioRoles

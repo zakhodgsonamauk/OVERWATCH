@@ -13,6 +13,7 @@ namespace Overwatch.Comms
             // The source net is latched at PTT, even if the player tunes away while
             // recognition is in progress. Monitoring never permits command execution.
             if (net == RadioNet.Auto || net == RadioNet.Air || world.Player.Destroyed || world.Player.Ejected) return;
+            if (ApiHeard(text, net, now)) { _log.LogInfo("Transcript claimed by a plug-in; no OVERWATCH reply."); return; }
             var targets = new List<string>();
             var ships = new List<string>();
             var resupply = new List<string>();
@@ -190,6 +191,7 @@ namespace Overwatch.Comms
             }
             if (net == RadioNet.Tactical || (decision.Action != "clarify" && decision.Action != "unavailable")) return;
             bool tower = net == RadioNet.Tower;
+            if (ApiUnmatched(text, net, tower ? VoiceStation.Tower : VoiceStation.Awacs, now)) { _log.LogInfo("Unmatched transcript claimed by a plug-in; no unable or say-again reply."); return; }
             if (tower && _config.VoiceShowRecognizedText.Value)
                 _output.ShowSubtitle(RadioRole.Player, text, 4);
             if (tower && decision.Family == "tower_departure_request" && context.Grounded)

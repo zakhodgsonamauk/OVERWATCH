@@ -322,6 +322,7 @@ private bool RoutineAmbientAllowed() => CombatAmbientAllowed() && _queue.Count =
             // before draining persistent task events, never clear their freshly queued reply.
             _pilotNow=snapshot.Time;
             DrainPatchedEvents(snapshot);
+            DrainApi(snapshot);
             UpdateFriendlyFire(snapshot);
             UpdateNuclearBroadcasts(snapshot);
 
@@ -344,7 +345,7 @@ private bool RoutineAmbientAllowed() => CombatAmbientAllowed() && _queue.Count =
             if (taskUpdate != null&&!(_config.CasBriefings.Value&&_missionCas.HasSession&&_missionCas.AllDestroyed)) QueueText(RadioRole.Awacs, RadioEventType.VoiceCommandResponse,
                 _config.EffectivePlayerCallsign + ", " + _config.AwacsCallsign.Value + ". " + taskUpdate, snapshot.Time, VoiceResponsePriority, 7f, 0f, false);
             string offer = _operations.UpdateOpportunity(snapshot, _config.EffectivePlayerCallsign, _config.AwacsCallsign.Value,
-                _config.StrikeOpportunities.Value && !_groundSupport.HasActiveTask && !_missionTask.Active);
+                _config.StrikeOpportunities.Value && !_groundSupport.HasActiveTask && !_missionTask.Active && !Overwatch.Api.ApiHub.ExternalAuthority);
             if (offer != null)
             {
                 uint id = _operations.OfferedTarget;
@@ -359,6 +360,7 @@ private bool RoutineAmbientAllowed() => CombatAmbientAllowed() && _queue.Count =
             }
             GPos strikePosition;
             if (_missionTask.Active){TacticalTaskVisual.Set(true, _missionTask.Position, _missionTask.Label, 1000);UpdateTaskMapCaption(snapshot);}
+            else if (_areaMissions.TryCurrent(out var areaPosition, out var areaLabel)) TacticalTaskVisual.Set(true, areaPosition, areaLabel, 1000);
             else if (_operations.TryGetAcceptedPosition(out strikePosition)){TacticalTaskVisual.Set(true, strikePosition, "STRIKE TASK", 1000);TacticalTaskVisual.DescribeMap("Strike task",FormationKind.Generic);}
             else TacticalTaskVisual.Clear();
             _pilotNow=snapshot.Time;
@@ -391,6 +393,7 @@ private bool RoutineAmbientAllowed() => CombatAmbientAllowed() && _queue.Count =
         private void EndSession(bool preserveGroundSupport = false)
 {
     bool hadSession = _sessionActive;
+    Overwatch.Api.ApiHub.Available = false;
     RadioEventType? retainedAudio = preserveGroundSupport && _successfulAirportLanding ? RadioEventType.TowerLanded : (RadioEventType?)null;
     _sessionActive = false;
     if (!preserveGroundSupport)
