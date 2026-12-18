@@ -50,6 +50,13 @@ namespace Overwatch.Tests
                     lock (Bodies) Bodies.Add(body);
                     if (Delay > 0) Thread.Sleep(Delay);
                     var r = Handler(body);
+                    if (r.status == -1) { c.Response.Abort(); continue; } // reset before any reply
+                    if (r.status == -2) // reset in the middle of the body
+                    {
+                        c.Response.StatusCode = 200; c.Response.ContentLength64 = 1000;
+                        c.Response.OutputStream.Write(new byte[10], 0, 10); c.Response.OutputStream.Flush();
+                        c.Response.Abort(); continue;
+                    }
                     c.Response.StatusCode = r.status;
                     c.Response.ContentType = r.status == 200 ? "audio/wav" : "application/json";
                     c.Response.OutputStream.Write(r.body, 0, r.body.Length);
@@ -192,6 +199,93 @@ namespace Overwatch.Tests
             for (int i = 0; i < 3; i++) Assert.ThrowsAny<Exception>(() => c.Speak("alba", "x"));
             Assert.Equal(3, host.Unreachable);
             Assert.True(c.Off);
+        }
+
+        [Theory]
+        [InlineData(-1)] [InlineData(-2)]
+        public void A_reset_counts_and_reports_unreachable(int mode)
+        {
+            using (var h = new FakeHelper())
+            {
+                h.Handler = _ => (mode, new byte[0]);
+                var host = new FakeHost { BaseUri = h.Base, Voices = new[] { "alba" } };
+                var c = Make(host);
+                for (int i = 0; i < 3; i++) Assert.ThrowsAny<Exception>(() => c.Speak("alba", "x"));
+                Assert.Equal(3, host.Unreachable);
+                Assert.True(c.Off);
+            }
+        }
+
+        [Fact]
+        public void Once_off_a_line_throws_without_counting_again()
+        {
+            using (var h = new FakeHelper())
+            {
+                h.Handler = _ => (500, Encoding.UTF8.GetBytes("{}"));
+                var host = new FakeHost { BaseUri = h.Base };
+                var log = new List<string>();
+                var c = Make(host, log);
+                for (int i = 0; i < 6; i++) Assert.ThrowsAny<Exception>(() => c.Speak("alba", "x"));
+                Assert.Equal(2, log.Count);
+                Assert.Equal(3, h.Bodies.Count); // no request after the gate closed
+            }
+        }
+
+        [Fact]
+        public void A_null_voice_name_does_not_crash_the_request()
+        {
+            using (var h = new FakeHelper())
+            {
+                var host = new FakeHost { BaseUri = h.Base };
+                Make(host).Speak(null, "x");
+                Assert.Contains("\"voice\":\"\"", h.Bodies[0]);
+            }
+        }
+
+        public sealed class HostWithCtor : IPocketTtsHost
+        {
+            public string Dir; public int Threads, Pid;
+            HostWithCtor(string d, int t, int p) { Dir = d; Threads = t; Pid = p; } // non-public on purpose
+            public Uri BaseUri => null; public IReadOnlyList<string> Voices => null;
+            public void StartInBackground() { } public void ReportUnreachable() { } public void Dispose() { }
+            public event Action<string> Log { add { } remove { } }
+        }
+        public sealed class HostWithoutCtor : IPocketTtsHost
+        {
+            public Uri BaseUri => null; public IReadOnlyList<string> Voices => null;
+            public void StartInBackground() { } public void ReportUnreachable() { } public void Dispose() { }
+            public event Action<string> Log { add { } remove { } }
+        }
+
+        [Fact]
+        public void A_type_with_the_string_int_int_constructor_is_created()
+        {
+            var h = (HostWithCtor)PocketTtsClient.CreateHost(typeof(HostWithCtor), "dir", 2, 77);
+            Assert.Equal("dir", h.Dir); Assert.Equal(2, h.Threads); Assert.Equal(77, h.Pid);
+        }
+
+        [Fact]
+        public void A_missing_type_or_constructor_gives_one_log_line_and_no_host()
+        {
+            foreach (var type in new[] { (Type)null, typeof(HostWithoutCtor) })
+            {
+                var log = new List<string>();
+                Assert.Null(PocketTtsClient.StartHost(true, false, () => PocketTtsClient.CreateHost(type, "d", 2, 1), log.Add));
+                Assert.Single(log);
+            }
+        }
+
+        [Fact]
+        public void A_503_is_not_counted()
+        {
+            using (var h = new FakeHelper())
+            {
+                h.Handler = _ => (503, Encoding.UTF8.GetBytes("{}"));
+                var host = new FakeHost { BaseUri = h.Base };
+                var c = Make(host);
+                for (int i = 0; i < 4; i++) Assert.ThrowsAny<Exception>(() => c.Speak("alba", "x"));
+                Assert.False(c.Off); Assert.Equal(0, host.Unreachable);
+            }
         }
 
         [Fact]

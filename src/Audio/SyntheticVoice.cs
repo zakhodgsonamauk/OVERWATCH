@@ -15,15 +15,13 @@ namespace Overwatch.Audio
         internal const string Prefix = "__synth__:";
         private static Config _config;
         private static ManualLogSource _log;
-        private static IPocketTtsHost _host;
-        private static PocketTtsClient _client;
+        private static volatile IPocketTtsHost _host;
+        private static volatile PocketTtsClient _client;
         // One factory line: 919's PocketTtsHost drops in here.
         // Looked up by name so this file builds before the host class exists; then a missing class is a logged caption-only start.
         internal static Func<string, int, int, IPocketTtsHost> HostFactory = (dir, threads, pid) =>
         {
-            var type = typeof(SyntheticVoice).Assembly.GetType("Overwatch.Audio.PocketTtsHost");
-            if (type == null) throw new InvalidOperationException("PocketTtsHost is not part of this build");
-            return (IPocketTtsHost)Activator.CreateInstance(type, dir, threads, pid);
+            return PocketTtsClient.CreateHost(typeof(SyntheticVoice).Assembly.GetType("Overwatch.Audio.PocketTtsHost"), dir, threads, pid);
         };
 
         internal static void Configure(Config config, ManualLogSource log)

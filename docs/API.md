@@ -44,6 +44,7 @@ Changelog: the Windows (SAPI) voice was removed; it crashed the game under Mono.
 Configuration (`[Voice]`): `Synthesis.Enabled` (default true), `Synthesis.Voices` (comma list of voice-name fragments; empty =
 all), `Synthesis.Rate` (-10..10, sent as speed `1 + Rate/20`), `Synthesis.HelperPath` (helper folder; empty = the `pockettts`
 folder beside Overwatch.dll).
+
 ## Hear the player
 
 ```csharp

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Net;
+using System.Net.Sockets;
 using System.Text;
 using Overwatch.Api;
 
@@ -74,9 +75,9 @@ namespace Overwatch.Audio
         /// <summary>Worker thread: one POST /speak. Returns the WAV bytes. Throws on failure after counting it.</summary>
         internal byte[] Speak(string voice, string text)
         {
+            if (_gate.Off) throw new InvalidOperationException("Synthesis is off.");
             try
             {
-                if (_gate.Off) throw new InvalidOperationException("Synthesis is off.");
                 var wav = Post(voice, text);
                 _gate.RenderSucceeded();
                 return wav;
@@ -94,11 +95,12 @@ namespace Overwatch.Audio
         {
             var baseUri = _host.BaseUri;
             if (baseUri == null) throw new NotCountedException("The voice helper is not ready.");
-            string json = "{\"voice\":" + Quote(voice) + ",\"text\":" + Quote(text ?? "") + ",\"speed\":" + SpeedFor(_rate()).ToString("0.###", CultureInfo.InvariantCulture) + "}";
+            string json = "{\"voice\":" + Quote(voice ?? "") + ",\"text\":" + Quote(text ?? "") + ",\"speed\":" + SpeedFor(_rate()).ToString("0.###", CultureInfo.InvariantCulture) + "}";
             byte[] body = Encoding.UTF8.GetBytes(json);
             var request = (HttpWebRequest)WebRequest.Create(new Uri(baseUri, "speak"));
             request.Method = "POST"; request.ContentType = "application/json"; request.ContentLength = body.Length;
             request.Timeout = TimeoutMs; request.ReadWriteTimeout = TimeoutMs; request.Proxy = null; request.KeepAlive = false;
+            request.ServicePoint.Expect100Continue = false; // the helper need not answer 100-continue
             try
             {
                 using (var s = request.GetRequestStream()) s.Write(body, 0, body.Length);
@@ -124,13 +126,40 @@ namespace Overwatch.Audio
                         try { _host.ReportUnreachable(); } catch { }
                         throw new IOException("The voice helper is not answering (" + e.Status + ").");
                     case WebExceptionStatus.ProtocolError:
-                        int code = (int)((HttpWebResponse)e.Response).StatusCode;
-                        if (code == 500) throw new InvalidOperationException("The voice helper failed to synthesise (HTTP 500): " + ReadBody(e.Response));
-                        throw new NotCountedException("The voice helper refused the request (HTTP " + code + "): " + ReadBody(e.Response));
+                        using (e.Response)
+                        {
+                            int code = (int)((HttpWebResponse)e.Response).StatusCode;
+                            if (code == 500) throw new InvalidOperationException("The voice helper failed to synthesise (HTTP 500): " + ReadBody(e.Response));
+                            throw new NotCountedException("The voice helper refused the request (HTTP " + code + "): " + ReadBody(e.Response));
+                        }
                     default:
                         throw;
                 }
             }
+            catch (IOException e)
+            {
+                // A stall or reset while reading the body surfaces as an IOException around a SocketException.
+                var socket = e.InnerException as SocketException;
+                if (socket != null && socket.SocketErrorCode == SocketError.TimedOut)
+                    throw new TimeoutException("The voice helper stopped sending (timeout).");
+                if (socket != null)
+                {
+                    try { _host.ReportUnreachable(); } catch { }
+                    throw new IOException("The voice helper is not answering (connection reset).");
+                }
+                throw;
+            }
+        }
+
+        /// <summary>Builds a host through its (string, int, int) constructor, public or not. A missing type or constructor throws,
+        /// which <see cref="StartHost"/> turns into one log line and caption-only.</summary>
+        internal static IPocketTtsHost CreateHost(Type type, string dir, int threads, int pid)
+        {
+            if (type == null) throw new InvalidOperationException("PocketTtsHost is not part of this build");
+            var ctor = type.GetConstructor(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic,
+                null, new[] { typeof(string), typeof(int), typeof(int) }, null);
+            if (ctor == null) throw new InvalidOperationException(type.Name + " has no (string, int, int) constructor");
+            return (IPocketTtsHost)ctor.Invoke(new object[] { dir, threads, pid });
         }
 
         private static string ReadBody(WebResponse r)
