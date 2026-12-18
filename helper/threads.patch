@@ -1,0 +1,15 @@
+diff --git a/src/backend.h b/src/backend.h
+index a3aa457..2da30b9 100644
+--- a/src/backend.h
++++ b/src/backend.h
+@@ -17,6 +17,10 @@
+ // One thread per physical core (logical / 2 for HT/SMT): GEMM shares the
+ // SIMD units across hyperthreads.
+ static int backend_cpu_n_threads(void) {
++    const char * env = getenv("PT_CPU_THREADS");  // OVERWATCH helper patch: thread cap
++    if (env && atoi(env) > 0) {
++        return atoi(env);
++    }
+     int n = (int) std::thread::hardware_concurrency() / 2;
+     return n > 0 ? n : 1;
+ }
