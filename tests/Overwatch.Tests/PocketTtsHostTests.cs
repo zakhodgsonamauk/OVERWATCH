@@ -1,0 +1,140 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Net.Sockets;
+using System.Threading;
+using Overwatch.Audio;
+using Xunit;
+
+namespace Overwatch.Tests
+{
+    public class PocketTtsHostTests : IDisposable
+    {
+        private readonly string _dir = Path.Combine(Path.GetTempPath(), "pthost-" + Guid.NewGuid().ToString("N"));
+        private readonly List<PocketTtsHost> _hosts = new List<PocketTtsHost>();
+        private readonly List<string> _log = new List<string>();
+
+        public PocketTtsHostTests() { Directory.CreateDirectory(_dir); }
+
+        public void Dispose()
+        {
+            foreach (var h in _hosts) h.Dispose();
+            foreach (var p in Process.GetProcessesByName("fake-pockettts-helper")) { try { p.Kill(); } catch { } }
+            try { Directory.Delete(_dir, true); } catch { }
+            Environment.SetEnvironmentVariable("FAKE_READY_DELAY_MS", null);
+            Environment.SetEnvironmentVariable("FAKE_NEVER_READY", null);
+            Environment.SetEnvironmentVariable("FAKE_EXIT3_ONCE_FILE", null);
+            Environment.SetEnvironmentVariable("FAKE_PID_FILE", null);
+        }
+
+        private string FakeDir()
+        {
+            string src = AppDomain.CurrentDomain.BaseDirectory;
+            File.Copy(Path.Combine(src, "fake-pockettts-helper.exe"), Path.Combine(_dir, "fake-pockettts-helper.exe"), true);
+            return _dir;
+        }
+
+        private PocketTtsHost Make(string dir, int timeoutMs = 10000)
+        {
+            var h = new PocketTtsHost(dir, 2, Process.GetCurrentProcess().Id, "fake-pockettts-helper.exe", timeoutMs);
+            h.Log += m => { lock (_log) _log.Add(m); };
+            _hosts.Add(h);
+            return h;
+        }
+
+        private static bool Wait(Func<bool> cond, int ms)
+        {
+            var end = DateTime.UtcNow.AddMilliseconds(ms);
+            while (DateTime.UtcNow < end) { if (cond()) return true; Thread.Sleep(50); }
+            return cond();
+        }
+
+        private static int CountFake() => Process.GetProcessesByName("fake-pockettts-helper").Length;
+
+        [Fact]
+        public void MissingExeLogsOnceAndStaysNull()
+        {
+            var h = Make(_dir);
+            h.StartInBackground();
+            Assert.True(Wait(() => _log.Count >= 1, 3000));
+            Thread.Sleep(300);
+            Assert.Null(h.BaseUri); Assert.Null(h.Voices);
+            Assert.Single(_log);
+            h.ReportUnreachable(); h.Dispose(); h.Dispose();
+        }
+
+        [Fact]
+        public void SlowReadyReturnsAtOnceAndBaseUriAppearsLater()
+        {
+            Environment.SetEnvironmentVariable("FAKE_READY_DELAY_MS", "1500");
+            var h = Make(FakeDir());
+            var sw = Stopwatch.StartNew();
+            h.StartInBackground(); h.StartInBackground();
+            Assert.True(sw.ElapsedMilliseconds < 300, "StartInBackground blocked " + sw.ElapsedMilliseconds + " ms");
+            Assert.Null(h.BaseUri);
+            Assert.True(Wait(() => h.BaseUri != null, 8000));
+            Assert.Equal(new[] { "alba", "marius" }, h.Voices.ToArray());
+            Assert.Equal(1, CountFake());
+        }
+
+        [Fact]
+        public void NeverReadyGivesUpAtTheCutOffAndKillsIt()
+        {
+            Environment.SetEnvironmentVariable("FAKE_NEVER_READY", "1");
+            var h = Make(FakeDir(), 1500);
+            h.StartInBackground();
+            Assert.True(Wait(() => _log.Any(l => l.Contains("not ready")), 6000));
+            Assert.Null(h.BaseUri);
+            Assert.True(Wait(() => CountFake() == 0, 3000));
+        }
+
+        [Fact]
+        public void PortTakenRetriesWithAnotherPort()
+        {
+            Environment.SetEnvironmentVariable("FAKE_EXIT3_ONCE_FILE", Path.Combine(_dir, "once.flag"));
+            var h = Make(FakeDir());
+            h.StartInBackground();
+            Assert.True(Wait(() => h.BaseUri != null, 8000));
+            Assert.Contains(_log, l => l.Contains("port was taken"));
+        }
+
+        [Fact]
+        public void KilledHelperRestartsOnceThenStaysDown()
+        {
+            var h = Make(FakeDir());
+            h.StartInBackground();
+            Assert.True(Wait(() => h.BaseUri != null, 8000));
+            KillAllFakes();
+            Assert.True(Wait(() => h.BaseUri == null, 3000));
+            h.ReportUnreachable();
+            Assert.True(Wait(() => h.BaseUri != null, 8000), "no restart");
+            KillAllFakes();
+            Assert.True(Wait(() => h.BaseUri == null, 3000));
+            h.ReportUnreachable();
+            Thread.Sleep(1500);
+            Assert.Null(h.BaseUri);
+            Assert.Contains(_log, l => l.Contains("staying down"));
+            Assert.Equal(0, CountFake());
+        }
+
+        [Fact]
+        public void DisposeShutsHelperDownAndIsRepeatable()
+        {
+            var h = Make(FakeDir());
+            h.StartInBackground();
+            Assert.True(Wait(() => h.BaseUri != null, 8000));
+            h.Dispose();
+            Assert.True(Wait(() => CountFake() == 0, 3000));
+            Assert.Null(h.BaseUri);
+            h.Dispose();
+            Make(_dir).Dispose(); // before start
+        }
+
+        private static void KillAllFakes()
+        {
+            foreach (var p in Process.GetProcessesByName("fake-pockettts-helper")) { try { p.Kill(); p.WaitForExit(1000); } catch { } }
+        }
+    }
+}

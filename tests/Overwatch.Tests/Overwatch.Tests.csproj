@@ -19,6 +19,10 @@
     <Reference Include="UnityEngine.CoreModule"><HintPath>$(ManagedDir)UnityEngine.CoreModule.dll</HintPath></Reference>
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="../FakePocketTtsHelper/FakePocketTtsHelper.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <Compile Include="../../src/Audio/IPocketTtsHost.cs" Link="src/IPocketTtsHost.cs" />
+    <Compile Include="../../src/Audio/PocketTtsHost.cs" Link="src/PocketTtsHost.cs" />
+    <Compile Include="../../src/Audio/NativeJob.cs" Link="src/NativeJob.cs" />
     <Compile Include="../../src/Api/ApiCore.cs" Link="src/ApiCore.cs" />
     <Compile Include="../../src/Api/OverwatchApi.cs" Link="src/OverwatchApi.cs" />
     <Compile Include="../../src/Api/SynthGate.cs" Link="src/SynthGate.cs" />
@@ -30,4 +34,7 @@
     <Compile Include="../../src/Speech/NumberSpeech.cs" Link="src/NumberSpeech.cs" />
     <Compile Include="../../src/Game/Snapshot.cs" Link="src/Snapshot.cs" />
   </ItemGroup>
+  <Target Name="CopyFakePocketTtsHelper" AfterTargets="Build">
+    <Copy SourceFiles="../FakePocketTtsHelper/bin/$(Configuration)/net472/fake-pockettts-helper.exe" DestinationFolder="$(OutDir)" />
+  </Target>
 </Project>
