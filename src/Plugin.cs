@@ -434,7 +434,7 @@ namespace Overwatch
 
         public readonly ConfigEntry<bool> VoicePoolEnabled;
         public readonly ConfigEntry<bool> SynthesisEnabled,ExternalTaskingAuthority;
-        public readonly ConfigEntry<string> SynthesisVoices;
+        public readonly ConfigEntry<string> SynthesisVoices,SynthesisHelperPath;
         public readonly ConfigEntry<int> SynthesisRate;
 
         public readonly ConfigEntry<bool> RecordedRadioEnabled;
@@ -770,9 +770,10 @@ namespace Overwatch
 
             RadioNetsEnabled = f.Bind("RadioChannels", "Enabled", true, "Enable selectable Command, Tactical, Air-to-Air and Local Tower nets. Human voice networking and RF coverage are separate milestones.");
 
-            SynthesisEnabled = f.Bind("Voice", "Synthesis.Enabled", true, "Speak lines that have no recording (sent in by other plug-ins) with the Windows built-in voices, played through the radio effects. Off or unavailable: such lines show as captions only.");
-            SynthesisVoices = f.Bind("Voice", "Synthesis.Voices", "", "Optional comma-separated list of Windows voice names to use for synthesised lines. Empty uses every installed voice. Each speaker callsign keeps one voice.");
-            SynthesisRate = f.Bind("Voice", "Synthesis.Rate", 2, new ConfigDescription("Speech rate of synthesised lines, -10 (slow) to 10 (fast).", new AcceptableValueRange<int>(-10, 10)));
+            SynthesisEnabled = f.Bind("Voice", "Synthesis.Enabled", true, "Speak lines that have no recording (sent in by other plug-ins) with PocketTTS, a voice program that runs outside the game, played through the radio effects. Off or unavailable: such lines show as captions only.");
+            SynthesisVoices = f.Bind("Voice", "Synthesis.Voices", "", "Optional comma-separated list of PocketTTS voice names (fragments) to use for synthesised lines. Empty uses every voice the helper offers. Each speaker callsign keeps one voice.");
+            SynthesisRate = f.Bind("Voice", "Synthesis.Rate", 2, new ConfigDescription("Speed of synthesised lines, -10 (slow) to 10 (fast). Sent to PocketTTS as speed 1 + Rate/20.", new AcceptableValueRange<int>(-10, 10)));
+            SynthesisHelperPath = f.Bind("Voice", "Synthesis.HelperPath", "", "Folder of the PocketTTS helper program. Empty uses the 'pockettts' folder beside Overwatch.dll.");
             ExternalTaskingAuthority = f.Bind("Tasking", "ExternalAuthority", false, "Start-up default. When on, OVERWATCH makes no missions of its own because another plug-in owns tasking. A plug-in can switch it at run time.");
 
             RadioCommandMonitor = f.Bind("RadioChannels", "MonitorCommand", true, "Monitor Overwatch all-aircraft support broadcasts on other nets. Direct replies remain audible.");

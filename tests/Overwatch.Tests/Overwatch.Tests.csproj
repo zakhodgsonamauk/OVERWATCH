@@ -22,6 +22,8 @@
     <Compile Include="../../src/Api/ApiCore.cs" Link="src/ApiCore.cs" />
     <Compile Include="../../src/Api/OverwatchApi.cs" Link="src/OverwatchApi.cs" />
     <Compile Include="../../src/Api/SynthGate.cs" Link="src/SynthGate.cs" />
+    <Compile Include="../../src/Audio/IPocketTtsHost.cs" Link="src/IPocketTtsHost.cs" />
+    <Compile Include="../../src/Audio/PocketTtsClient.cs" Link="src/PocketTtsClient.cs" />
     <Compile Include="../../src/Comms/AreaMissionBoard.cs" Link="src/AreaMissionBoard.cs" />
     <Compile Include="../../src/Comms/MissionTaskCoordinator.cs" Link="src/MissionTaskCoordinator.cs" />
     <Compile Include="../../src/Comms/MapTaskBoardModel.cs" Link="src/MapTaskBoardModel.cs" />

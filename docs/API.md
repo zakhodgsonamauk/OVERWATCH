@@ -30,15 +30,20 @@ Queues one line through OVERWATCH's own queue: its caption, priority rules, radi
 
 ## Voice for lines without a recording
 
-Lines sent through `Speak` have no recording. OVERWATCH speaks them with Windows' built-in voices (SAPI), builds the audio off the
-main thread, and plays it through the same radio filter, reception and queue as recorded lines. The voice for a speaker is
-`voices[Fnv1a32(CALLSIGN.ToUpperInvariant()) % voices.Count]` over the installed voices sorted by name, so one callsign always
-sounds the same. If the speech engine cannot be created or no voice is installed, OVERWATCH logs one line and shows captions only.
-Synthetic lines are played on the host or in single-player only; they are not sent to clients, and on a multiplayer client they are caption-only. Voices are looked up on a background thread at start-up; until that finishes (or if it fails), and after three failed renders in a row, lines are caption-only. The game thread never waits for the speech engine.
+Lines sent through `Speak` have no recording. OVERWATCH speaks them with PocketTTS, a small voice program that runs outside the
+game (`pockettts\pockettts-helper.exe` beside Overwatch.dll), builds the audio off the main thread, and plays it through the same
+radio filter, reception and queue as recorded lines. The voice for a speaker is
+`voices[Fnv1a32(CALLSIGN.ToUpperInvariant()) % voices.Count]` over the helper's ready-made voices (sorted by name; narrowed by
+`Synthesis.Voices` when it matches any), so one callsign always sounds the same. Speech failures cannot affect the game: the helper
+is a separate process. Until the helper is ready, if it is missing or down, and after three failed lines in a row, lines are
+caption-only (one log line says why). Synthetic lines are played on the host or in single-player only; they are not sent to
+clients, and on a multiplayer client they are caption-only. The game thread never waits for the helper.
 
-Configuration (`[Voice]`): `Synthesis.Enabled` (default true), `Synthesis.Voices` (comma list of voice-name fragments; empty = all
-installed), `Synthesis.Rate` (-10..10).
+Changelog: the Windows (SAPI) voice was removed; it crashed the game under Mono.
 
+Configuration (`[Voice]`): `Synthesis.Enabled` (default true), `Synthesis.Voices` (comma list of voice-name fragments; empty =
+all), `Synthesis.Rate` (-10..10, sent as speed `1 + Rate/20`), `Synthesis.HelperPath` (helper folder; empty = the `pockettts`
+folder beside Overwatch.dll).
 ## Hear the player
 
 ```csharp
