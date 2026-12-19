@@ -34,14 +34,25 @@ namespace Overwatch.Audio
                 () => HostFactory(dir, 2, System.Diagnostics.Process.GetCurrentProcess().Id), line => _log?.LogInfo(line));
             if (_host == null) return;
             _client = new PocketTtsClient(_host, () => _config.SynthesisVoices.Value, () => _config.SynthesisRate.Value, line => _log?.LogInfo(line));
-            UnityEngine.Application.quitting += () => { try { _host?.Dispose(); } catch { } };
+            _quitHandler = () => { try { _host?.Dispose(); } catch { } };
+            UnityEngine.Application.quitting += _quitHandler;
+        }
+
+        private static Action _quitHandler;
+
+        /// <summary>Hot reload / plugin stop: stops the PocketTTS helper program and forgets this copy's host and client.</summary>
+        internal static void Shutdown()
+        {
+            if (_quitHandler != null) { UnityEngine.Application.quitting -= _quitHandler; _quitHandler = null; }
+            var host = _host; _host = null; _client = null; _config = null;
+            try { host?.Dispose(); } catch { }
         }
 
         private static string HelperDir(Config config)
         {
             string set = config.SynthesisHelperPath.Value;
             if (!string.IsNullOrWhiteSpace(set)) return set;
-            return Path.Combine(Path.GetDirectoryName(typeof(SyntheticVoice).Assembly.Location) ?? ".", "pockettts");
+            return Path.Combine(ContentPaths.PluginRoot ?? ".", "pockettts");
         }
 
         internal static bool Is(string voice) => voice != null && voice.StartsWith(Prefix, StringComparison.Ordinal);

@@ -48,6 +48,27 @@ namespace Overwatch
 
         internal static Config Cfg;
 
+        // Hot reload (hot-reload-contract.md): the loader calls HotSave on the old copy, then HotLoad on the new copy after its Awake.
+        internal static Plugin Instance;
+        private static string _pendingHot;
+        private CommsDirector _director;
+        private bool _destroyed;
+
+        /// <summary>Hot reload: JSON of what this copy hands over (area missions, mission task, recent calls). Null when there is nothing.</summary>
+        public static string HotSave()
+        {
+            try { return Instance?._director?.HotSave(); }
+            catch (System.Exception e) { Log?.LogWarning("[overwatch] hot save failed: " + e.GetType().Name + ": " + e.Message); return null; }
+        }
+
+        /// <summary>Hot reload: state from the previous copy. Applied when the first mission poll shows the same mission.</summary>
+        public static void HotLoad(string state)
+        {
+            _pendingHot = state;
+            try { if (Instance?._director != null) { Instance._director.HotLoad(state); _pendingHot = null; } }
+            catch (System.Exception e) { Log?.LogWarning("[overwatch] hot load failed: " + e.GetType().Name + ": " + e.Message); }
+        }
+
 
 
         private RadioSessionLog _sessionLog;
@@ -75,6 +96,7 @@ namespace Overwatch
         {
 
             Log = Logger;
+            Instance = this;
 
             try{_sessionLog=new RadioSessionLog(System.IO.Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),"OVERWATCH","Diagnostics"));BepInEx.Logging.Logger.Listeners.Add(_sessionLog);}catch(System.Exception e){Log.LogWarning("Session diagnostics unavailable: "+e.GetType().Name);}
 
@@ -160,7 +182,8 @@ namespace Overwatch
 
                 try { NvidiaSpeechAddon.Current?.Dispose(); } catch (System.Exception cleanup) { Log.LogWarning(cleanup.GetType().Name); }
 
-                _harmony = null; _voice = null; _output = null; _poller = null; _runtimeReady = false;
+                try { SyntheticVoice.Shutdown(); HotCleanup.Sweep(typeof(Plugin).Assembly, gameObject); } catch (System.Exception cleanup) { Log.LogWarning(cleanup.GetType().Name); }
+                _harmony = null; _voice = null; _output = null; _poller = null; _director = null; _runtimeReady = false;
 
             }
 
@@ -190,7 +213,8 @@ namespace Overwatch
 
 
 
-            CommsDirector director = new CommsDirector(Cfg, _output, Log);
+            CommsDirector director = _director = new CommsDirector(Cfg, _output, Log);
+            if (_pendingHot != null) { director.HotLoad(_pendingHot); _pendingHot = null; }
 
             MultiplayerRadio.Initialize(Cfg,_output,director,gameObject,Log);
 
@@ -208,8 +232,14 @@ namespace Overwatch
 
 
 
+            // Mid-mission start: pick up what the game only hands out when a mission loads.
+            ObjectiveMarkerTemplatePatch.AttachLive();
+            WeaponPatchHelpers.CacheHud(Object.FindFirstObjectByType<FlightHud>());
+
             _runtimeReady=true;
 
+            int patches=0;foreach(var m in _harmony.GetPatchedMethods())patches++;
+            Log.LogInfo($"[overwatch] hot load build {typeof(Plugin).Assembly.GetName().Name}, patches {patches}");
             Log.LogInfo($"{Name} {Version} loaded");
 
             Log.LogInfo($"Config: Enabled={Cfg.Enabled.Value}, SubtitlesEnabled={Cfg.SubtitlesEnabled.Value}");
@@ -276,6 +306,9 @@ namespace Overwatch
 
         {
 
+            if (_destroyed) return;
+            _destroyed = true;
+            Log?.LogInfo("[overwatch] hot unload");
             Log?.LogInfo("OVERWATCH plugin stopped; removing owned hooks.");
 
             if (_harmony != null)
@@ -296,7 +329,15 @@ namespace Overwatch
 
             _setup?.Dispose();
 
+            // Order matters: stop processes and tracked UI first (RadioRuntime.Shutdown also stops the speech worker and waits for it
+            // to exit), then the PocketTTS helper, then sweep any Unity object that is still ours.
             if(_runtimeReady)RadioRuntime.Shutdown();
+            try { SyntheticVoice.Shutdown(); } catch (System.Exception e) { Log?.LogWarning("[overwatch] synthetic voice stop: " + e.GetType().Name); }
+            try { Overwatch.Api.ApiHub.Available = false; } catch { }
+            int swept = HotCleanup.Sweep(typeof(Plugin).Assembly, gameObject);
+            if (swept > 0) Log?.LogInfo("[overwatch] hot cleanup removed " + swept + " leftover objects");
+            _runtimeReady = false; _director = null; _pendingHot = null;
+            if (Instance == this) Instance = null;
 
             if(_sessionLog!=null){BepInEx.Logging.Logger.Listeners.Remove(_sessionLog);_sessionLog.Dispose();_sessionLog=null;}
 

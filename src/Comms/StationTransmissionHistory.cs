@@ -33,6 +33,16 @@ namespace Overwatch.Comms
             return text != null;
         }
 
+        internal void Export(HotState state)
+        {
+            foreach (var e in _lastDispatch) state.Stations.Add(new HotState.StationCall { Station = (int)e.Key, Text = e.Value.Text, Controller = e.Value.Controller, At = e.Value.At });
+        }
+
+        internal void Import(HotState state)
+        {
+            foreach (var s in state.Stations) if (!string.IsNullOrWhiteSpace(s.Text)) _lastDispatch[(VoiceStation)s.Station] = (s.Text, s.Controller, s.At);
+        }
+
         public void Clear()
         {
             _lastDispatch.Clear();

@@ -23,6 +23,18 @@ namespace Overwatch.Comms
             _destroyed.Add(id);foreach(uint member in TargetIds)if(!_destroyed.Contains(member)){if(_destroyed.Contains(TargetId))TargetId=member;return false;}
             Clear();return true;
         }
+        internal HotState.Coord Capture()
+        {
+            var c=new HotState.Coord{Active=Active,TargetId=TargetId,KeyId=KeyId,X=Position.x,Y=Position.y,Z=Position.z,Label=Label,Role=(int)Role,SeenAt=_seenAt};
+            c.TargetIds.AddRange(TargetIds);return c;
+        }
+        /// <summary>Hot reload: puts a saved assignment back without speaking or raising events. Destroyed ids are not kept; the next Update re-derives them.</summary>
+        internal void Restore(HotState.Coord c)
+        {
+            Clear();if(c==null)return;
+            Active=c.Active;TargetId=c.TargetId;KeyId=c.KeyId;TargetIds.AddRange(c.TargetIds);
+            Position=new GPos(c.X,c.Y,c.Z);Label=c.Label;Role=(FlightMissionRole)c.Role;_seenAt=c.SeenAt;
+        }
         internal void Clear(){Active=false;TargetId=KeyId=0;Label=null;TargetIds.Clear();_destroyed.Clear();}
         private static UnitLifecycleInfo Unit(Snapshot s,uint id)
         {foreach(var u in s.UnitLifecycles)if(u.Id==id)return u;return default(UnitLifecycleInfo);}

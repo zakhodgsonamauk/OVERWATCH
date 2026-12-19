@@ -1,3 +1,4 @@
+#requires -PSEdition Core
 param([Parameter(Mandatory=$true)][string]$GameDir)
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force (Join-Path $PSScriptRoot 'bin') | Out-Null

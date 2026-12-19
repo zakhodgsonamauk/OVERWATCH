@@ -173,6 +173,23 @@ namespace Overwatch.Speech
             });
         }
 
+        /// <summary>Hot reload: stops the speech worker and waits (bounded) until the process is gone, so the next copy can start its own.
+        /// The worker talks over private pipes of this process, so a new copy cannot reconnect to it: stop and restart is the only option.</summary>
+        internal void ShutdownAndWait(int waitMs)
+        {
+            _disposed = true;
+            Process worker;
+            bool locked = Monitor.TryEnter(_exchange, waitMs);
+            try { worker = _process; _process = null; _retiring = true; }
+            finally { if (locked) Monitor.Exit(_exchange); }
+            if (worker == null) return;
+            try { worker.StandardInput.BaseStream.Dispose(); }
+            catch (Exception error) when (error is IOException || error is InvalidOperationException || error is ObjectDisposedException) { }
+            try { if (!worker.WaitForExit(1500)) { worker.Kill(); worker.WaitForExit(1000); } }
+            catch (Exception error) when (error is InvalidOperationException || error is System.ComponentModel.Win32Exception || error is ObjectDisposedException) { }
+            finally { worker.Dispose(); }
+        }
+
         internal void Shutdown()
         {
             _disposed = true;
@@ -197,7 +214,7 @@ namespace Overwatch.Speech
         {
             string sidecar = ContentPaths.At("sidecar");
             string runtime = Path.Combine(sidecar, "runtime", "python.exe");
-            string launcher = Path.Combine(Path.GetDirectoryName(typeof(SidecarSupervisor).Assembly.Location), "services", "launch.py");
+            string launcher = Path.Combine(ContentPaths.PluginRoot, "services", "launch.py");
             if (!File.Exists(runtime) || !File.Exists(launcher))
                 throw new FileNotFoundException("The bundled recognition files are incomplete");
             var start = new ProcessStartInfo(runtime, "-u \"" + launcher + "\"")

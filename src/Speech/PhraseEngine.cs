@@ -21,7 +21,7 @@ namespace Overwatch.Speech
             string embedded = assembly.GetManifestResourceNames().FirstOrDefault(n => n.EndsWith(".phrases.json", StringComparison.Ordinal));
             if (embedded != null)
                 using (var reader = new StreamReader(assembly.GetManifestResourceStream(embedded))) Load(reader.ReadToEnd(), log);
-            string custom = Path.Combine(Path.GetDirectoryName(assembly.Location), "phrases.json");
+            string custom = Path.Combine(ContentPaths.PluginRoot, "phrases.json");
             if (File.Exists(custom))
                 try { Load(File.ReadAllText(custom), log); }
                 catch (IOException error) { log?.LogWarning("Cannot read phrase override: " + error.Message); }

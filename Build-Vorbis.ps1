@@ -1,3 +1,4 @@
+#requires -PSEdition Core
 param([Parameter(Mandatory=$true)][string]$GameDir)
 $ErrorActionPreference='Stop'
 Add-Type -Path (Join-Path $PSHOME 'Microsoft.CodeAnalysis.dll')

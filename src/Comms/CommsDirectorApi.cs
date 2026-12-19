@@ -35,6 +35,7 @@ namespace Overwatch.Comms
 
         private void DrainApi(Snapshot snapshot)
         {
+            ApplyPendingHotState(snapshot);
             if (!_apiWired)
             {
                 _apiWired = true;

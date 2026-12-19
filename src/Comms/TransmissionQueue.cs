@@ -44,6 +44,17 @@ namespace Overwatch.Comms
         public void RemoveAt(int index)=>pending.RemoveAt(index);
         public int RemoveAll(Predicate<PendingTransmission> match)=>pending.RemoveAll(match);
         public void Clear()=>pending.Clear();
+        /// <summary>Hot reload: recent call history (text and type), newest only, so the new copy does not repeat calls.</summary>
+        internal void ExportHistory(float now,float maxAge,HotState state)
+        {
+            foreach(var e in textHistory)if(now-e.Value<=maxAge)state.Texts.Add(new HotState.TextCall{Text=e.Key,At=e.Value});
+            foreach(var e in typeHistory)if(now-e.Value<=maxAge)state.Types.Add(new HotState.TypeCall{Type=(int)e.Key,At=e.Value});
+        }
+        internal void ImportHistory(HotState state)
+        {
+            foreach(var t in state.Texts)if(t.Text!=null&&textHistory.Count<HistoryCapacity)textHistory[t.Text]=t.At;
+            foreach(var t in state.Types)typeHistory[(RadioEventType)t.Type]=t.At;
+        }
         public void ClearDedupLog(){textHistory.Clear();typeHistory.Clear();}
         public bool IsOnCooldown(RadioEventType type,float now,float cooldownSeconds)=>cooldownSeconds>0&&typeHistory.TryGetValue(type,out float then)&&now<then+cooldownSeconds;
         public bool IsDuplicate(string text,float now,float duplicateWindowSeconds)=>duplicateWindowSeconds>0&&text!=null&&textHistory.TryGetValue(text,out float then)&&now<then+duplicateWindowSeconds;

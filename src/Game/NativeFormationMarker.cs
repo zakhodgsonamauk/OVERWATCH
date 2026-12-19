@@ -8,6 +8,13 @@ namespace Overwatch.Game
     {
         internal static ObjectiveMarker Template;
         private static void Postfix(ObjectiveMarker ___markerPrefab){Template=___markerPrefab;}
+        /// <summary>Hot reload / mid-mission start: Initialize already ran, so read the prefab from the live manager.</summary>
+        internal static void AttachLive()
+        {
+            if(Template!=null)return;
+            var manager=Object.FindFirstObjectByType<ObjectiveMarkerManager>();
+            if(manager!=null)Template=AccessTools.Field(typeof(ObjectiveMarkerManager),"markerPrefab")?.GetValue(manager) as ObjectiveMarker;
+        }
     }
     internal sealed class NativeFormationMarker
     {

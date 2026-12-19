@@ -677,13 +677,14 @@ namespace Overwatch.Audio
 
         public void Shutdown()
         {
-            _sidecar?.Shutdown();
+            _sidecar?.ShutdownAndWait(2500);
             _sidecar = null;
             _client = null;
             _pipeline.Detach();
 
             StopAll();
             _subtitles.Shutdown();
+            SyntheticVoice.Shutdown();
         }
 
         internal string ServiceStatusLine => "Recognition: "+ServiceHealthPolicy.Label(_config!=null&&!_config.VoiceCommandsEnabled.Value?RadioServiceState.Disabled:_sidecar?.RecognitionState??RadioServiceState.Starting);

@@ -115,6 +115,30 @@ namespace Overwatch.Comms
             return true;
         }
 
+        internal List<HotState.Mission> Capture()
+        {
+            var list = new List<HotState.Mission>();
+            foreach (var m in _missions)
+                list.Add(new HotState.Mission { Id = m.Id, Role = (int)m.Role, Cx = m.Centre.x, Cy = m.Centre.y, Cz = m.Centre.z, Radius = m.Radius, Preferred = m.Preferred,
+                    Issuer = m.Issuer, Reason = m.Reason, AddedAt = m.AddedAt, ExpiresAt = m.ExpiresAt, NextCheck = m.NextCheck, EverAssigned = m.EverAssigned,
+                    EmptyChecks = m.EmptyChecks, Coord = m.Coord.Capture() });
+            return list;
+        }
+
+        /// <summary>Hot reload: replaces the board with saved missions. Silent: no speech, no API events (the plug-in already knows them).</summary>
+        internal void Restore(IEnumerable<HotState.Mission> saved)
+        {
+            _missions.Clear();
+            foreach (var s in saved)
+            {
+                if (_missions.Count >= MaxMissions) break;
+                var m = new Mission { Id = s.Id, Role = (FlightMissionRole)s.Role, Centre = new GPos(s.Cx, s.Cy, s.Cz), Radius = s.Radius, Preferred = s.Preferred,
+                    Issuer = s.Issuer, Reason = s.Reason, AddedAt = s.AddedAt, ExpiresAt = s.ExpiresAt, NextCheck = s.NextCheck, EverAssigned = s.EverAssigned, EmptyChecks = s.EmptyChecks };
+                m.Coord.Restore(s.Coord);
+                _missions.Add(m);
+            }
+        }
+
         internal void CancelAll(string reason) { while (_missions.Count > 0) Remove(_missions[0].Id, reason); }
     }
 }

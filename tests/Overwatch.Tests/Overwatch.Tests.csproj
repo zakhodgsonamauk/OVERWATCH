@@ -33,6 +33,9 @@
     <Compile Include="../../src/Comms/PlayerAvailability.cs" Link="src/PlayerAvailability.cs" />
     <Compile Include="../../src/Audio/PocketTtsClient.cs" Link="src/PocketTtsClient.cs" />
     <Compile Include="../../src/Comms/AreaMissionBoard.cs" Link="src/AreaMissionBoard.cs" />
+    <Compile Include="../../src/HotState.cs" Link="src/HotState.cs" />
+    <Compile Include="../../src/Comms/TransmissionQueue.cs" Link="src/TransmissionQueue.cs" />
+    <Compile Include="../../src/Comms/StationTransmissionHistory.cs" Link="src/StationTransmissionHistory.cs" />
     <Compile Include="../../src/Comms/MissionTaskCoordinator.cs" Link="src/MissionTaskCoordinator.cs" />
     <Compile Include="../../src/Comms/MapTaskBoardModel.cs" Link="src/MapTaskBoardModel.cs" />
     <Compile Include="../../src/Comms/RadioLocation.cs" Link="src/RadioLocation.cs" />
