@@ -103,6 +103,7 @@ namespace Overwatch.Comms
         private bool _sessionActive;
         private readonly OperationalRadio _operations = new OperationalRadio();
         private readonly MissionTaskCoordinator _missionTask = new MissionTaskCoordinator();
+        private float _missionTaskGivenAt = float.NegativeInfinity;
         private readonly Dictionary<uint, float> _criticalThreatTimes = new Dictionary<uint, float>();
         private float _nextCriticalThreatAt;
 
@@ -359,8 +360,9 @@ private bool RoutineAmbientAllowed() => CombatAmbientAllowed() && _queue.Count =
                     });
             }
             GPos strikePosition;
-            if (_missionTask.Active){TacticalTaskVisual.Set(true, _missionTask.Position, _missionTask.Label, 1000);UpdateTaskMapCaption(snapshot);}
-            else if (_areaMissions.TryCurrent(out var areaPosition, out var areaLabel)) TacticalTaskVisual.Set(true, areaPosition, areaLabel, 1000);
+            bool areaMarker = _areaMissions.TryMarker(_missionTask.Active, _missionTaskGivenAt, out var areaPosition, out var areaLabel);
+            if (_missionTask.Active && !areaMarker){TacticalTaskVisual.Set(true, _missionTask.Position, _missionTask.Label, 1000);UpdateTaskMapCaption(snapshot);}
+            else if (areaMarker) TacticalTaskVisual.Set(true, areaPosition, areaLabel, 1000);
             else if (_operations.TryGetAcceptedPosition(out strikePosition)){TacticalTaskVisual.Set(true, strikePosition, "STRIKE TASK", 1000);TacticalTaskVisual.DescribeMap("Strike task",FormationKind.Generic);}
             else TacticalTaskVisual.Clear();
             _pilotNow=snapshot.Time;
@@ -945,6 +947,7 @@ private void DropUnrequestedContactTraffic()
                 _output.ShowSubtitle(RadioRole.System, _missionTask.FailureReason + " Previous task retained.", 8f);
                 return;
             }
+            _missionTaskGivenAt = now;
             _groundSupport.ReleaseForTaskSwitch(now);
             _groundSupport.CancelCounterBattery(now,false);
             bool groundWasSuppressed = SuppressGroundSupportHails();

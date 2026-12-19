@@ -175,6 +175,49 @@ namespace Overwatch.Tests
         }
 
         [Fact]
+        public void Marker_is_at_the_centre_with_role_and_issuer_while_searching()
+        {
+            var h = new Harness(); h.Board.Add(Req(1, "BASTION"), 5f);
+            Assert.True(h.Board.TryMarker(false, float.NegativeInfinity, out var pos, out var label));
+            Assert.Equal(Cz, pos.z); Assert.Equal("CAS / BASTION - searching", label);
+        }
+
+        [Fact]
+        public void Marker_follows_the_assigned_track_once_there_is_one()
+        {
+            var h = new Harness(); h.Board.Add(Req(1, "BASTION"), 0f);
+            var s = World.Make(1); World.Track(s, 11, 500, Cz + 500, Kind.Ground); h.Tick(s);
+            Assert.True(h.Board.TryMarker(false, float.NegativeInfinity, out var pos, out var label));
+            Assert.Equal(Cz + 500, pos.z); Assert.DoesNotContain("searching", label);
+        }
+
+        [Fact]
+        public void Newest_mission_replaces_the_marker_at_once()
+        {
+            var h = new Harness(); h.Board.Add(Req(1, "OLD"), 0f);
+            h.Board.Remove(1, "removed");
+            var r = Req(2, "NEW"); r.Centre = new Overwatch.Game.GPos(100, 0, 20000f); h.Board.Add(r, 10f);
+            Assert.True(h.Board.TryMarker(false, float.NegativeInfinity, out var pos, out var label));
+            Assert.Equal(20000f, pos.z); Assert.Contains("NEW", label);
+            // Old one still open: the newer one still wins.
+            var h2 = new Harness(); h2.Board.Add(Req(1, "OLD"), 0f); h2.Board.Add(r, 10f);
+            h2.Board.TryMarker(false, float.NegativeInfinity, out pos, out label); Assert.Contains("NEW", label);
+        }
+
+        [Fact]
+        public void Older_own_task_does_not_hide_a_newer_area_mission_but_a_newer_own_task_wins()
+        {
+            var h = new Harness(); h.Board.Add(Req(1, "BASTION"), 10f);
+            Assert.True(h.Board.TryMarker(true, 5f, out _, out _));     // own task given before the area mission
+            Assert.False(h.Board.TryMarker(true, 10f, out _, out _));   // own task given at/after it
+            Assert.False(h.Board.TryMarker(true, 20f, out _, out _));
+            Assert.False(new Harness().Board.TryMarker(false, 0f, out _, out _));   // no missions
+        }
+
+        static MissionRequest Req(int id, string issuer) => new MissionRequest { Id = id, Role = OverwatchMissionRole.Cas,
+            Centre = new Overwatch.Game.GPos(0, 0, Cz), Radius = R, Issuer = issuer, TimeoutSeconds = 600 };
+
+        [Fact]
         public void Request_validation_rejects_bad_areas()
         {
             Assert.False(ApiMap.ValidMission(0, new Overwatch.Game.GPos(0, 0, 0)));

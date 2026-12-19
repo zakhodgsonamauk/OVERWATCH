@@ -14,7 +14,7 @@ namespace Overwatch.Comms
         {
             internal int Id; internal FlightMissionRole Role; internal GPos Centre; internal float Radius;
             internal uint Preferred; internal string Issuer, Reason;
-            internal float ExpiresAt, NextCheck; internal bool EverAssigned; internal int EmptyChecks;
+            internal float AddedAt, ExpiresAt, NextCheck; internal bool EverAssigned; internal int EmptyChecks;
             internal readonly MissionTaskCoordinator Coord = new MissionTaskCoordinator();
             internal bool Has(GPos p) => GPos.Distance2D(p, Centre) <= Radius;
         }
@@ -45,7 +45,7 @@ namespace Overwatch.Comms
         {
             if (_missions.Count >= MaxMissions) { OnCancelled(r.Id, "board full"); return false; }
             _missions.Add(new Mission { Id = r.Id, Role = Map(r.Role), Centre = r.Centre, Radius = r.Radius, Preferred = r.Preferred,
-                Issuer = r.Issuer, Reason = r.Reason, ExpiresAt = now + r.TimeoutSeconds, NextCheck = now });
+                Issuer = r.Issuer, Reason = r.Reason, AddedAt = now, ExpiresAt = now + r.TimeoutSeconds, NextCheck = now });
             return true;
         }
 
@@ -95,6 +95,24 @@ namespace Overwatch.Comms
         {
             foreach (var m in _missions) if (m.Coord.Active) { position = m.Coord.Position; label = m.Coord.Label; return true; }
             position = default(GPos); label = null; return false;
+        }
+
+        /// <summary>Marker label of a mission nobody is assigned to yet, e.g. "CAS / BASTION - searching".</summary>
+        internal static string SearchingLabel(Mission m) =>
+            MissionTaskCoordinator.Name(m.Role).ToUpperInvariant() + (string.IsNullOrEmpty(m.Issuer) ? "" : " / " + m.Issuer) + " - searching";
+
+        /// <summary>HUD/map marker for the area missions. The NEWEST mission decides (a retask replaces the marker at once): its
+        /// assigned track when it has one, else its centre labelled "searching". Returns false when there is no mission, or when
+        /// OVERWATCH's own mission task (ownActive) was given at or after that mission was added - the newest task given wins.</summary>
+        internal bool TryMarker(bool ownActive, float ownGivenAt, out GPos position, out string label)
+        {
+            Mission newest = null;
+            foreach (var m in _missions) if (newest == null || m.AddedAt >= newest.AddedAt) newest = m;
+            position = default(GPos); label = null;
+            if (newest == null || (ownActive && ownGivenAt >= newest.AddedAt)) return false;
+            if (newest.Coord.Active) { position = newest.Coord.Position; label = newest.Coord.Label; }
+            else { position = newest.Centre; label = SearchingLabel(newest); }
+            return true;
         }
 
         internal void CancelAll(string reason) { while (_missions.Count > 0) Remove(_missions[0].Id, reason); }
