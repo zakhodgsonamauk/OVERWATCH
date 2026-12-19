@@ -345,8 +345,9 @@ private bool RoutineAmbientAllowed() => CombatAmbientAllowed() && _queue.Count =
             UpdateMissionCas(snapshot);
             if (taskUpdate != null&&!(_config.CasBriefings.Value&&_missionCas.HasSession&&_missionCas.AllDestroyed)) QueueText(RadioRole.Awacs, RadioEventType.VoiceCommandResponse,
                 _config.EffectivePlayerCallsign + ", " + _config.AwacsCallsign.Value + ". " + taskUpdate, snapshot.Time, VoiceResponsePriority, 7f, 0f, false);
-            string offer = _operations.UpdateOpportunity(snapshot, _config.EffectivePlayerCallsign, _config.AwacsCallsign.Value,
-                _config.StrikeOpportunities.Value && !_groundSupport.HasActiveTask && !_missionTask.Active && !Overwatch.Api.ApiHub.ExternalAuthority);
+            // Task 963: no periodic strike-opportunity offer ("Say accept strike task"). Offers are off in code, so the
+            // setting no longer raises them even when it is on in an existing config. Player-made tasking requests are unchanged.
+            string offer = _operations.UpdateOpportunity(snapshot, _config.EffectivePlayerCallsign, _config.AwacsCallsign.Value, false);
             if (offer != null)
             {
                 uint id = _operations.OfferedTarget;
@@ -1101,17 +1102,8 @@ private void ClearCombatTaskSelection() { ClearMissionCas(); _missionTask.Clear(
                 return;
             }
 
-            // Normally let Tower's handoff/readback finish first. After a confirmed
-            // takeoff, unrelated Tower traffic cannot hide this visual reminder past its deadline.
-            if (!reminderDue && (HasQueuedTransmission(RadioEventType.TowerAirborne) ||
-                _output.HasAudioWork(RadioRole.Tower) ||
-                _output.HasAudioWork(RadioRole.PlayerTower) ||
-                _readbacks.Has(TowerReadbackKind.Handoff)))
-            {
-                return;
-            }
-
-            _output.ShowAwacsCheckInPrompt(_config.AwacsCallsign.Value, _config.EffectivePlayerCallsign);
+            // Task 963: the always-on "Report to Overwatch ... checking in" hint is no longer shown.
+            // _awaitingAwacsCheckIn still drives check-in replies and voice/quick-radio check-in.
         }
 
         private Dictionary<string, string> VoiceSlots(string callsign)
